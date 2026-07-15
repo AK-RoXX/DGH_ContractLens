@@ -113,9 +113,9 @@ export default function ContractsPage() {
   };
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: "#080818" }}>
+    <div className="app-container" style={{ display: "flex", minHeight: "100vh", background: "#080818" }}>
       <Sidebar />
-      <main style={{ flex: 1, padding: "40px 48px", overflowY: "auto" }}>
+      <main className="app-main" style={{ flex: 1, padding: "40px 48px", overflowY: "auto" }}>
 
         {/* Header */}
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 36 }}>

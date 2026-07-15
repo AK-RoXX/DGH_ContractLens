@@ -761,9 +761,9 @@ export default function ContractDetailPage() {
   /* ── Loading skeleton ──────────────────────────────────────────────────── */
   if (loading || !contract) {
     return (
-      <div style={{ display: "flex", minHeight: "100vh" }}>
+      <div className="app-container" style={{ display: "flex", minHeight: "100vh" }}>
         <Sidebar />
-        <main style={{ flex: 1, padding: "32px 40px" }}>
+        <main className="app-main" style={{ flex: 1, padding: "32px 40px" }}>
           <LoadingCards />
         </main>
       </div>
@@ -788,9 +788,9 @@ export default function ContractDetailPage() {
   /* ── Processing view ───────────────────────────────────────────────────── */
   if (contract.status === "processing" || contract.status === "pending") {
     return (
-      <div style={{ display: "flex", minHeight: "100vh" }}>
+      <div className="app-container" style={{ display: "flex", minHeight: "100vh" }}>
         <Sidebar />
-        <main style={{ flex: 1, padding: "32px 40px", maxWidth: 800 }}>
+        <main className="app-main" style={{ flex: 1, padding: "32px 40px" }}>
           {breadcrumb}
           <div style={{
             marginBottom: 20, padding: "14px 20px",
@@ -811,9 +811,9 @@ export default function ContractDetailPage() {
   /* ── Failed view ───────────────────────────────────────────────────────── */
   if (contract.status === "failed") {
     return (
-      <div style={{ display: "flex", minHeight: "100vh" }}>
+      <div className="app-container" style={{ display: "flex", minHeight: "100vh" }}>
         <Sidebar />
-        <main style={{ flex: 1, padding: "32px 40px", maxWidth: 800 }}>
+        <main className="app-main" style={{ flex: 1, padding: "32px 40px" }}>
           {breadcrumb}
           <FailedView contract={contract} />
         </main>
@@ -823,9 +823,9 @@ export default function ContractDetailPage() {
 
   /* ── Completed view (analysis tabs) ────────────────────────────────────── */
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
+    <div className="app-container" style={{ display: "flex", minHeight: "100vh" }}>
       <Sidebar />
-      <main style={{ flex: 1, padding: "32px 40px", maxWidth: 1000 }}>
+      <main className="app-main" style={{ flex: 1, padding: "32px 40px" }}>
         {breadcrumb}
 
         {/* Header card */}

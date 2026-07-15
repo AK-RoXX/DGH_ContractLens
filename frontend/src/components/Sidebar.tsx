@@ -44,6 +44,7 @@ export default function Sidebar() {
 
   return (
     <aside
+      className="app-sidebar"
       style={{
         width: 240,
         minHeight: "100vh",
@@ -61,45 +62,25 @@ export default function Sidebar() {
       {/* Logo */}
       <div
         style={{
-          padding: "24px 20px 20px",
+          padding: "20px 20px 18px",
           borderBottom: "1px solid #252545",
           display: "flex",
           alignItems: "center",
-          gap: 10,
+          gap: 12,
         }}
       >
-        <div
+        <img
+          src="/contractlens_logo.png"
+          alt="ContractLens Icon"
           style={{
-            width: 36,
-            height: 36,
-            borderRadius: 10,
-            background: "linear-gradient(135deg, #6366f1, #8b5cf6)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-            boxShadow: "0 0 20px #6366f140",
+            height: 28,
+            width: 28,
+            objectFit: "contain",
           }}
-        >
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
-            <path
-              d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V9l-6-6z"
-              stroke="white"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            <path d="M9 3v6h6" stroke="white" strokeWidth="1.8" strokeLinejoin="round" />
-            <path d="M8 13h8M8 17h5" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-        </div>
-        <div>
-          <p style={{ fontSize: 15, fontWeight: 700, color: "#f0f0ff", lineHeight: 1.2 }}>
-            ContractLens
-          </p>
-          <p style={{ fontSize: 11, color: "#6366f1", fontWeight: 500, letterSpacing: "0.05em" }}>
-            AI
-          </p>
-        </div>
+        />
+        <span style={{ fontSize: 17, fontWeight: 800, color: "#f0f0ff", fontFamily: "'Outfit', sans-serif", letterSpacing: "0.2px" }}>
+          ContractLens
+        </span>
       </div>
 
       {/* Nav */}

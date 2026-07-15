@@ -71,11 +71,17 @@ export default function LandingPage() {
         padding: "24px 6%", maxWidth: 1400, margin: "0 auto",
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontSize: 24, background: "linear-gradient(135deg, #6366f1, #8b5cf6)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", fontWeight: 800 }}>
+          <img
+            src="/contractlens_logo.png"
+            alt="ContractLens Icon"
+            style={{
+              height: 28,
+              width: 28,
+              objectFit: "contain",
+            }}
+          />
+          <span style={{ fontSize: 20, fontWeight: 800, color: "#f0f0ff", fontFamily: "'Outfit', sans-serif", letterSpacing: "0.2px" }}>
             ContractLens
-          </span>
-          <span style={{ fontSize: 10, fontWeight: 700, background: "#6366f120", color: "#6366f1", padding: "2px 8px", borderRadius: 99 }}>
-            AI
           </span>
         </div>
 

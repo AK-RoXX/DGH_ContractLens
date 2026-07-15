@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth, useUser } from "@clerk/nextjs";
 import Sidebar from "@/components/Sidebar";
 import UploadZone from "@/components/UploadZone";
 import { getContracts, deleteContract, getProgress, Contract } from "@/lib/api";
@@ -64,6 +64,7 @@ function MiniProgressBar({ pct }: { pct: number }) {
 export default function DashboardPage() {
   const router = useRouter();
   const { isLoaded, userId } = useAuth();
+  const { user } = useUser();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -131,17 +132,17 @@ export default function DashboardPage() {
   });
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: "#080818" }}>
+    <div className="app-container" style={{ display: "flex", minHeight: "100vh", background: "#080818" }}>
       <Sidebar />
-      <main style={{ flex: 1, padding: "40px 48px", overflowY: "auto" }}>
+      <main className="app-main" style={{ flex: 1, padding: "40px 48px", overflowY: "auto" }}>
 
         {/* Header */}
         <div style={{ marginBottom: 40 }}>
           <h1 style={{ fontSize: 30, fontWeight: 800, color: "#e2e8f0", marginBottom: 6 }}>
-            Dashboard
+            Welcome back, <span style={{ background: "linear-gradient(135deg, #6366f1, #a855f7)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>{user?.firstName || user?.username || "User"}</span>!
           </h1>
-          <p style={{ fontSize: 14, color: "#555577" }}>
-            Upload contracts and track AI analysis progress
+          <p style={{ fontSize: 14, color: "#8888aa" }}>
+            Upload contracts and track AI analysis progress in real-time.
           </p>
         </div>
 

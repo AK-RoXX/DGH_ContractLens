@@ -332,3 +332,78 @@ body {
 }
 
 .slide-in { animation: slide-in 0.3s ease forwards; }
+
+/* ─────────────────────────────────────────────────────────
+   Responsive Page Layout Wrapper Classes
+   Ensures sidebar behaves correctly on both desktops and mobile devices.
+───────────────────────────────────────────────────────── */
+.app-container {
+  display: flex;
+  min-height: 100vh;
+  background-color: #080810;
+}
+
+.app-sidebar {
+  width: 240px;
+  min-height: 100vh;
+  height: 100vh;
+  background-color: #0f0f1a;
+  border-right: 1px solid #252545;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.app-main {
+  flex: 1;
+  padding: 40px 48px;
+  overflow-y: auto;
+  min-width: 0; /* Prevents flex children from breaking layouts */
+}
+
+@media (max-width: 900px) {
+  .app-container {
+    flex-direction: column !important;
+  }
+
+  .app-sidebar {
+    width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    position: static !important;
+    border-right: none !important;
+    border-bottom: 1px solid #252545 !important;
+    padding-bottom: 8px !important;
+  }
+
+  .app-sidebar nav {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 12px !important;
+  }
+  
+  .app-sidebar nav p {
+    display: none !important; /* Hide "Navigation" text on mobile */
+  }
+
+  .app-sidebar nav a {
+    margin-bottom: 0 !important;
+    flex: 1 !important;
+    justify-content: center !important;
+  }
+
+  .app-sidebar div:last-child {
+    border-top: 1px solid #252545 !important;
+    padding: 12px 20px !important;
+  }
+
+  .app-main {
+    padding: 24px 16px !important;
+  }
+}
