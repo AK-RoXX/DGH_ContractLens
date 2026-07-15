@@ -24,22 +24,22 @@ ContractLens AI is built using a highly decoupled micro-services architecture. B
 
 ```mermaid
 graph TD
-    User([User])
-    Frontend[Next.js 15 Frontend]
-    Gateway[FastAPI Gateway API]
-    Orchestrator[Agent Orchestrator (LangGraph)]
+    User(["User"])
+    Frontend["Next.js 15 Frontend"]
+    Gateway["FastAPI Gateway API"]
+    Orchestrator["Agent Orchestrator (LangGraph)"]
     
-    subgraph Agents [Agent Cluster]
-        OCR[OCR Agent]
-        Clause[Clause Agent]
-        Risk[Risk Agent]
-        OtherAgents[Compliance, Comparison, etc.]
+    subgraph Agents ["Agent Cluster"]
+        OCR["OCR Agent"]
+        Clause["Clause Agent"]
+        Risk["Risk Agent"]
+        OtherAgents["Compliance, Comparison, etc."]
     end
     
-    subgraph Storage [Databases & Storage]
-        DB[(Neon PostgreSQL)]
-        VectorDB[(Pinecone / Qdrant)]
-        Supabase[(Supabase Storage)]
+    subgraph Storage ["Databases & Storage"]
+        DB[("Neon PostgreSQL")]
+        VectorDB[("Pinecone / Qdrant")]
+        Supabase[("Supabase Storage")]
     end
     
     User --> Frontend
