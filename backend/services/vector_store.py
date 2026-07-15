@@ -8,8 +8,12 @@ import uuid
 import logging
 from typing import List, Dict, Optional
 
-import chromadb
 from pinecone import Pinecone
+
+try:
+    import chromadb
+except ImportError:
+    chromadb = None
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +36,11 @@ class VectorStoreService:
             self.index = self.pc.Index(index_name)
         else:
             logger.info("Initializing local ChromaDB vector store service.")
+            if chromadb is None:
+                raise ImportError(
+                    "ChromaDB is not installed. To run the application locally without Pinecone, "
+                    "please install it by running: pip install chromadb"
+                )
             self.chroma_client = chromadb.PersistentClient(path=persist_dir)
 
     def _namespace_name(self, contract_id: str) -> str:

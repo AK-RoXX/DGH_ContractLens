@@ -1,3 +1,4 @@
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
@@ -14,10 +15,10 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
 
     # Local file storage for uploaded contracts
-    UPLOAD_DIR: str = "uploads"
+    UPLOAD_DIR: str = "/tmp/uploads" if os.environ.get("VERCEL") else "uploads"
 
     # ChromaDB local vector store directory (fallback/reference)
-    CHROMA_DIR: str = "chroma_db"
+    CHROMA_DIR: str = "/tmp/chroma_db" if os.environ.get("VERCEL") else "chroma_db"
 
     # Pinecone settings
     PINECONE_API_KEY: str = ""

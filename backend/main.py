@@ -1,6 +1,10 @@
+import sys
 import os
 import time
 import logging
+
+# Ensure backend folder is in sys.path for Vercel imports resolution
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -50,14 +54,26 @@ def on_startup():
       - Creates uploads and chroma directories if missing
       - Initialises all PostgreSQL tables via SQLModel
     """
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    os.makedirs(settings.CHROMA_DIR, exist_ok=True)
-    logger.info(f"Upload directory: {os.path.abspath(settings.UPLOAD_DIR)}")
-    logger.info(f"ChromaDB directory: {os.path.abspath(settings.CHROMA_DIR)}")
+    try:
+        os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+        logger.info(f"Upload directory ready: {os.path.abspath(settings.UPLOAD_DIR)}")
+    except Exception as e:
+        logger.warning(f"Could not create upload directory {settings.UPLOAD_DIR}: {e}")
+
+    try:
+        os.makedirs(settings.CHROMA_DIR, exist_ok=True)
+        logger.info(f"ChromaDB directory ready: {os.path.abspath(settings.CHROMA_DIR)}")
+    except Exception as e:
+        logger.warning(f"Could not create ChromaDB directory {settings.CHROMA_DIR}: {e}")
 
     logger.info("Initialising database schema...")
-    init_db()
-    logger.info("Database ready.")
+    try:
+        init_db()
+        logger.info("Database ready.")
+    except Exception as e:
+        logger.error(f"Database initialization failed: {e}")
+        # Log and continue startup. If tables already exist in Neon, requests will work fine.
+        logger.info("Continuing server startup...")
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Routers
