@@ -1,107 +1,215 @@
-# ContractLens AI
+# ContractLens AI 🔍
 
-ContractLens AI is an **AI-native, multi-agent contract intelligence platform** designed as a comprehensive AI Legal Copilot. Instead of simple "upload PDF and chat" utilities, this platform utilizes a stateful collaborative graph of specialized AI agents to analyze, extract, score, and summarize contract obligations and risks.
+> **AI-Native Contract Intelligence Platform** — upload PDF/DOCX contracts and get instant clause detection, risk analysis, RAG-powered chat, and version comparison.
 
----
-
-## 🚀 Key Features
-
-*   **Multi-Agent Auditing**: 9 specialized agents (OCR, Chunking, Clause, Risk, Compliance, Comparison, Negotiation, Citation, Report) working collaboratively via LangGraph.
-*   **High-Fidelity Risk Detection**: Identifies High/Medium/Low liability risks, giving reasoning and alternative negotiation wordings.
-*   **Structured Clause Extraction**: Extracts and classifies key provisions (Confidentiality, Indemnity, etc.) with confidence scores and details.
-*   **RAG Chat with Citations**: A conversational chat interface providing references down to the page, paragraph, and sentence levels.
-*   **Version Comparison**: Compares two versions of a contract to list additions, deletions, and changed obligations.
-*   **Exportable Reports**: Downloads legal audit worksheets as professional, styled PDF and DOCX files.
-*   **Live Dashboard Analytics**: Interactive risk heatmaps, clause distributions, processing logs, and contract execution timelines.
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square)](https://fastapi.tiangolo.com)
+[![Next.js](https://img.shields.io/badge/Frontend-Next.js%2015-000000?style=flat-square)](https://nextjs.org)
+[![Gemini](https://img.shields.io/badge/AI-Gemini%202.5%20Flash-4285F4?style=flat-square)](https://deepmind.google/technologies/gemini)
+[![Neon](https://img.shields.io/badge/DB-Neon%20PostgreSQL-00E5BE?style=flat-square)](https://neon.tech)
+[![ChromaDB](https://img.shields.io/badge/Vector-ChromaDB-FF6B35?style=flat-square)](https://www.trychroma.com)
 
 ---
 
-## 🏗️ High-Level System Architecture
+## What it does
 
-ContractLens AI decouples presentation, api gateway routing, multi-agent execution, and databases:
-
-```mermaid
-graph TD
-    User([User])
-    Frontend[Next.js 15 Frontend]
-    Gateway[FastAPI Gateway API]
-    Orchestrator[Agent Orchestrator (LangGraph)]
-    
-    subgraph Agents [Agent Cluster]
-        OCR[OCR Agent]
-        Clause[Clause Agent]
-        Risk[Risk Agent]
-        OtherAgents[Compliance, Comparison, etc.]
-    end
-    
-    subgraph Storage [Databases & Storage]
-        DB[(Neon PostgreSQL)]
-        VectorDB[(Pinecone / Qdrant)]
-        Supabase[(Supabase Storage)]
-    end
-    
-    User --> Frontend
-    Frontend -->|REST / WebSockets| Gateway
-    Gateway --> Orchestrator
-    Orchestrator --> Agents
-    
-    Agents -->|Embeddings| VectorDB
-    Orchestrator -->|Metadata & Logs| DB
-    Orchestrator -->|Binary Documents| Supabase
-```
+| Feature | Description |
+|---|---|
+| 📤 **Async Upload** | Upload returns instantly (202); AI pipeline runs in the background |
+| 📊 **Live Progress Bar** | Real-time step-by-step tracking: Extracting → Chunking → Indexing → Clauses → Risks → Summary |
+| 🔍 **Clause Detection** | Identifies 12+ clause types with confidence scores and page references |
+| ⚠️ **Risk Analysis** | Categorises risks as High / Medium / Low with recommendations |
+| 📋 **Summaries** | Executive summary (business-facing) + Legal summary (attorney-facing) |
+| 💬 **RAG Chat** | Conversational Q&A with page citations, backed by ChromaDB vector search |
+| ↔️ **Version Comparison** | Semantic diff between V1 and V2: obligation changes, clause delta, risk delta |
+| 📁 **Contracts Manager** | Filter by status/type, sort, search, tab between All/Completed/Processing/Failed |
 
 ---
 
-## 🛠️ Technology Stack
-
-- **Frontend**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui, Framer Motion, TanStack Query.
-- **Backend**: FastAPI (Python), LangGraph, LangChain, Celery, Redis.
-- **AI Models**: Gemini 2.5 Flash, Claude 4, BAAI BGE-M3 (Embeddings).
-- **Databases**: Neon Serverless PostgreSQL, Pinecone (or Qdrant).
-- **Hosting & Infrastructure**: Vercel (Frontend), Railway (Backend & Workers), Supabase Storage (Objects).
-- **Telemetry & Monitoring**: LangSmith, OpenTelemetry, Prometheus, Grafana.
-
----
-
-## 📂 Codebase Directory Structure
+## Project Structure
 
 ```
-contractlens-ai/
-├── frontend/             # Next.js 15 Web Application
-│   ├── app/              # App router page routes & layouts
-│   ├── components/       # Reusable UI widgets & dashboards
-│   ├── hooks/            # Custom React hooks (queries, mutations)
-│   ├── lib/              # Client configurations & utilities
-│   ├── services/         # Client API service abstraction layer
-│   └── store/            # Client-side state managers
+ContractLens/
+├── backend/                         # FastAPI (Python 3.11+)
+│   ├── main.py                      # App factory — routers, CORS, startup
+│   ├── config.py                    # Pydantic settings (reads .env)
+│   ├── requirements.txt
+│   ├── .env                         # DATABASE_URL, GEMINI_API_KEY
+│   │
+│   ├── database/
+│   │   ├── config.py                # SQLAlchemy engine + session factory
+│   │   └── models.py                # Contract, Clause, Risk, ChatSession,
+│   │                                #   Message, ContractComparison
+│   │
+│   ├── services/
+│   │   ├── extraction.py            # PDF (PyMuPDF) + DOCX extraction,
+│   │   │                            #   adaptive chunking (1200/2000/3000 chars)
+│   │   ├── gemini.py                # Gemini 2.5 Flash — clause, risk, summary,
+│   │   │                            #   compare_contracts (google-genai SDK v1)
+│   │   ├── vector_store.py          # ChromaDB wrapper (local ONNX embeddings)
+│   │   └── comparison.py            # difflib text diff + run_comparison()
+│   │
+│   └── routers/
+│       ├── contracts.py             # POST /api/contracts/ (202 async),
+│       │                            #   GET /api/contracts/ (filter+sort+search),
+│       │                            #   GET /api/contracts/{id}, DELETE
+│       ├── analysis.py              # GET /api/contracts/{id}/progress,
+│       │                            #   /clauses, /risks, /summary
+│       ├── chat.py                  # Chat sessions + RAG messaging
+│       └── compare.py               # POST /api/compare/ (202 async),
+│                                    #   GET /api/compare/{id}, GET /api/compare/
 │
-├── backend/              # FastAPI Gateway & AI Engine
-│   ├── api/              # API router routes & middleware schemas
-│   ├── agents/           # LangGraph agent definitions & graph states
-│   ├── rag/              # Vector database queries & retrieval logic
-│   ├── embeddings/       # Embedding configurations & clients
-│   ├── database/         # PostgreSQL database mappings & migrations
-│   ├── prompts/          # System agent instructions & templates
-│   └── utils/            # Shared utilities (parsers, formatters)
+├── frontend/                        # Next.js 15 (App Router, TypeScript)
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── layout.tsx           # Root layout — Outfit font, metadata
+│   │   │   ├── globals.css          # Dark design system — Tailwind v4 theme
+│   │   │   ├── page.tsx             # Dashboard — upload + recent contracts
+│   │   │   │                        #   (polls processing contracts every 3s)
+│   │   │   ├── contracts/
+│   │   │   │   └── page.tsx         # Contracts manager — tabs, filter, sort
+│   │   │   ├── contracts/[id]/
+│   │   │   │   └── page.tsx         # Contract detail — Summary/Clauses/Risks/Chat
+│   │   │   └── compare/
+│   │   │       └── page.tsx         # Version comparison — V1 vs V2 diff viewer
+│   │   │
+│   │   ├── components/
+│   │   │   ├── Sidebar.tsx          # Navigation — Dashboard/Contracts/Compare
+│   │   │   └── UploadZone.tsx       # Drag-drop uploader (handles 202 async)
+│   │   │
+│   │   └── lib/
+│   │       └── api.ts               # Typed fetch client for all endpoints
+│   │
+│   ├── package.json
+│   └── .env.local                   # NEXT_PUBLIC_API_URL (optional override)
 │
-└── docs/                 # Platform Context Documentation
+└── docs/                            # Architecture docs
+    ├── 00_project_vision.md
+    ├── 01_requirements.md
+    ├── 02_architecture.md
+    ├── 03_database.md
+    ├── 04_ai_pipeline.md
+    ├── 05_agents.md
+    ├── 06_api.md
+    ├── 07_frontend.md
+    ├── 08_development_plan.md
+    ├── 09_coding_standards.md
+    ├── 10_deployment.md
+    └── decisions.md
 ```
 
 ---
 
-## 📄 Project Documentation Index
+## Tech Stack
 
-Explore the folders for detailed architectural specifications:
+| Layer | Technology | Purpose |
+|---|---|---|
+| **LLM** | Gemini 2.5 Flash (`google-genai` v1) | Clause detection, risk analysis, summaries, comparison |
+| **Embeddings** | ChromaDB ONNX (`all-MiniLM-L6-v2`) | Local, no API key needed |
+| **Vector DB** | ChromaDB (persistent) | RAG search over contract chunks |
+| **Relational DB** | Neon PostgreSQL (serverless) | Contracts, clauses, risks, chat |
+| **Backend** | FastAPI + SQLModel | REST API with async background tasks |
+| **Frontend** | Next.js 15 (App Router) | Dark premium UI with live progress |
 
-1.  **[Project Vision](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/00_project_vision.md)**: Product positioning, problem definition, and success criteria.
-2.  **[Requirements](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/01_requirements.md)**: Full functional features, compliance, and performance expectations.
-3.  **[High-Level Architecture](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/02_architecture.md)**: Agent graphs, sequences, and stack layouts.
-4.  **[Database Schema](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/03_database.md)**: Entity specifications and relational tables dictionary.
-5.  **[AI Pipeline & RAG Specification](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/04_ai_pipeline.md)**: Chunking, indexing, and hybrid retrieval logic.
-6.  **[Agent Specifications](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/05_agents.md)**: Details on responsibilities, tools, and fallback paths for all 9 agents.
-7.  **[API specifications](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/06_api.md)**: Input/Output schemas and validations for REST paths.
-8.  **[Frontend Specifications](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/07_frontend.md)**: Layouts, pages, loading indicators, and API mappings.
-9.  **[Development Plan](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/08_development_plan.md)**: Four-week roadmap of weekly priorities.
-10. **[Coding Standards](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/09_coding_standards.md)**: Strict rules, function lengths, patterns, and clean code styles.
-11. **[Deployment & Infrastructure](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/10_deployment.md)**: Deployment platforms, key variables, and monitoring systems.
-12. **[Architectural Decisions (ADR)](file:///e:/desktop%20files/cding/DGH/ContractLens/docs/decisions.md)**: Logs of architectural choices and trade-offs.
+---
+
+## Quick Start
+
+### Prerequisites
+- Python 3.11+
+- Node.js 18+
+- Neon PostgreSQL account
+- Google Gemini API key
+
+### 1. Clone & Setup
+
+```bash
+git clone https://github.com/your-org/ContractLens.git
+cd ContractLens
+```
+
+### 2. Backend
+
+```bash
+cd backend
+pip install -r requirements.txt
+```
+
+Create `backend/.env`:
+```env
+DATABASE_URL=postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+Start the server:
+```bash
+uvicorn main:app --reload
+# → http://localhost:8000
+# → Swagger docs at http://localhost:8000/docs
+```
+
+### 3. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+# → http://localhost:3000
+```
+
+---
+
+## AI Pipeline (per upload)
+
+```
+Upload file (202 returned immediately)
+  ↓ [Background thread]
+Extract text (PyMuPDF / python-docx)        →  5–10%
+Adaptive chunking (1200/2000/3000 chars)    → 22%
+Build ChromaDB vector index (ONNX local)    → 36%
+Clause detection (Gemini 2.5 Flash)         → 52%
+Risk analysis (Gemini 2.5 Flash)            → 70%
+Generate executive + legal summary          → 88%
+Persist to Neon PostgreSQL                  → 100% ✓
+```
+
+**Adaptive chunking**: documents < 20 pages use 1200-char chunks; 20–60 pages use 2000 chars; 60+ pages use 3000 chars. This keeps embedding count manageable for 100-page contracts.
+
+**Context limits**: Gemini receives up to 80,000 chars (~20k tokens) for clause and summary analysis, well within the 1M-token context of Gemini 2.5 Flash.
+
+---
+
+## API Reference
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/contracts/` | Upload contract (202, async pipeline) |
+| `GET` | `/api/contracts/` | List contracts (`?status=&file_type=&sort=`) |
+| `GET` | `/api/contracts/{id}` | Get single contract |
+| `GET` | `/api/contracts/{id}/progress` | Live progress polling |
+| `GET` | `/api/contracts/{id}/clauses` | Extracted clauses |
+| `GET` | `/api/contracts/{id}/risks` | Risk analysis |
+| `GET` | `/api/contracts/{id}/summary` | Summaries |
+| `DELETE` | `/api/contracts/{id}` | Delete contract + data |
+| `POST` | `/api/chat/sessions` | Create chat session |
+| `POST` | `/api/chat/` | Send chat message (RAG) |
+| `POST` | `/api/compare/` | Start version comparison (202, async) |
+| `GET` | `/api/compare/{id}` | Get comparison result |
+| `GET` | `/api/compare/` | List all comparisons |
+| `GET` | `/health` | Health check |
+
+Full interactive docs: `http://localhost:8000/docs`
+
+---
+
+## Roadmap
+
+- [ ] **Auth** — Clerk multi-tenant authentication
+- [ ] **Cloud Storage** — Supabase Storage (replace local `uploads/`)
+- [ ] **Celery + Redis** — Proper task queue for production scaling
+- [ ] **Production Vector DB** — Pinecone or Qdrant Cloud
+- [ ] **OCR Agent** — Scanned PDF support (Tesseract)
+- [ ] **Compliance Agent** — GDPR / HIPAA / NDAA audit
+- [ ] **Negotiation Agent** — AI redline suggestions per risk
+- [ ] **Report Export** — PDF / DOCX professional reports
+- [ ] **Analytics Dashboard** — Risk heatmaps, clause distribution charts
+- [ ] **Deploy** — Vercel (frontend) + Railway (backend + workers)

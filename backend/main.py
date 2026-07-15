@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
 from database.config import init_db
-from routers import contracts, analysis, chat
+from routers import contracts, analysis, chat, compare
 
 logging.basicConfig(
     level=logging.INFO,
@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="ContractLens AI API",
     description="AI-powered contract intelligence platform. Upload PDF/DOCX contracts and get clause detection, risk analysis, and RAG-powered chat.",
-    version="0.1.0-mvp",
+    version="0.2.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -66,6 +66,7 @@ def on_startup():
 app.include_router(contracts.router)
 app.include_router(analysis.router)
 app.include_router(chat.router)
+app.include_router(compare.router)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Health check
@@ -78,5 +79,5 @@ async def health_check():
         "status": "healthy",
         "timestamp": time.time(),
         "service": "ContractLens AI API",
-        "version": "0.1.0-mvp",
+        "version": "0.2.0",
     }

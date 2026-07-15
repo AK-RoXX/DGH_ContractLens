@@ -1,338 +1,298 @@
 "use client";
-
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import UploadZone from "@/components/UploadZone";
-import { getContracts, uploadContract, deleteContract, type Contract } from "@/lib/api";
+import { getContracts, deleteContract, getProgress, Contract } from "@/lib/api";
 
-function StatusBadge({ status }: { status: Contract["status"] }) {
-  const map = {
-    completed:  { label: "Completed",  cls: "badge-completed",  dot: "#22c55e" },
-    processing: { label: "Processing", cls: "badge-processing", dot: "#6366f1" },
-    pending:    { label: "Pending",    cls: "badge-pending",    dot: "#f59e0b" },
-    failed:     { label: "Failed",     cls: "badge-failed",     dot: "#ef4444" },
+function StatusBadge({ contract }: { contract: Contract }) {
+  const cfg: Record<string, { bg: string; color: string; label: string }> = {
+    completed:  { bg: "#22c55e18", color: "#22c55e", label: "Completed" },
+    processing: { bg: "#f59e0b18", color: "#f59e0b", label: "Processing" },
+    failed:     { bg: "#ef444418", color: "#ef4444", label: "Failed" },
+    pending:    { bg: "#6366f118", color: "#6366f1", label: "Pending" },
   };
-  const { label, cls, dot } = map[status] ?? map.pending;
+  const c = cfg[contract.status] ?? cfg.pending;
+
+  if (contract.status === "processing") {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{
+          padding: "3px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600,
+          background: c.bg, color: c.color,
+          display: "flex", alignItems: "center", gap: 5,
+        }}>
+          <span style={{
+            width: 6, height: 6, borderRadius: "50%", background: c.color,
+            animation: "pulse 1.5s ease infinite",
+          }} />
+          {contract.processing_step || "Processing"}
+        </span>
+        <span style={{ fontSize: 11, color: "#8888aa" }}>{contract.progress_pct}%</span>
+      </div>
+    );
+  }
+
   return (
-    <span className={`badge ${cls}`}>
-      <span style={{ width: 6, height: 6, borderRadius: "50%", background: dot, display: "inline-block" }} />
-      {label}
+    <span style={{
+      padding: "3px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600,
+      background: c.bg, color: c.color,
+    }}>
+      {c.label}
     </span>
   );
 }
 
-function FileTypePill({ type }: { type: string }) {
+function MiniProgressBar({ pct }: { pct: number }) {
   return (
-    <span
-      style={{
-        fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6,
-        background: type === "PDF" ? "#ef444415" : "#3b82f615",
-        color: type === "PDF" ? "#ef4444" : "#3b82f6",
-        border: `1px solid ${type === "PDF" ? "#ef444430" : "#3b82f630"}`,
-        letterSpacing: "0.04em",
-      }}
-    >
-      {type}
-    </span>
+    <div style={{
+      height: 3, background: "#1e1e3a", borderRadius: 99,
+      overflow: "hidden", marginTop: 6,
+    }}>
+      <div style={{
+        height: "100%", width: `${pct}%`,
+        background: "linear-gradient(90deg, #6366f1, #8b5cf6)",
+        transition: "width 0.5s ease",
+        borderRadius: 99,
+      }} />
+    </div>
   );
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
-  });
 }
 
 export default function DashboardPage() {
   const router = useRouter();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const fetchContracts = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
       const data = await getContracts();
       setContracts(data);
-    } catch {
-      setError("Failed to load contracts. Is the backend running?");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchContracts(); }, [fetchContracts]);
+  // Poll progress for any processing contracts
+  const pollProcessing = useCallback(async (contracts: Contract[]) => {
+    const processing = contracts.filter(c => c.status === "processing");
+    if (!processing.length) return;
 
-  const handleUpload = async (file: File) => {
-    setUploading(true);
-    setError(null);
-    try {
-      await uploadContract(file);
-      await fetchContracts();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Upload failed. Please try again.");
-    } finally {
-      setUploading(false);
+    await Promise.all(processing.map(async (c) => {
+      try {
+        const prog = await getProgress(c.id);
+        setContracts(prev => prev.map(p =>
+          p.id === c.id
+            ? { ...p, ...prog }
+            : p
+        ));
+      } catch { /* ignore */ }
+    }));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Set up polling whenever contracts list changes
+  useEffect(() => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
+    const hasProcessing = contracts.some(c => c.status === "processing");
+    if (hasProcessing) {
+      pollingRef.current = setInterval(() => pollProcessing(contracts), 3000);
     }
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
+  }, [contracts, pollProcessing]);
+
+  const handleUploaded = (contract: Contract) => {
+    setContracts(prev => [contract, ...prev]);
   };
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
+  const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if (!confirm("Delete this contract and all its analysis data?")) return;
-    setDeletingId(id);
+    setDeleting(id);
     try {
       await deleteContract(id);
-      setContracts((prev) => prev.filter((c) => c.id !== id));
-    } catch {
-      setError("Delete failed. Please try again.");
+      setContracts(prev => prev.filter(c => c.id !== id));
     } finally {
-      setDeletingId(null);
+      setDeleting(null);
     }
   };
 
-  const stats = {
-    total: contracts.length,
-    completed: contracts.filter((c) => c.status === "completed").length,
-    highRisk: 0, // placeholder — would need aggregated risk data
-  };
+  const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", {
+    day: "numeric", month: "short", year: "numeric",
+  });
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
+    <div style={{ display: "flex", minHeight: "100vh", background: "#080818" }}>
       <Sidebar />
+      <main style={{ flex: 1, padding: "40px 48px", overflowY: "auto" }}>
 
-      <main style={{ flex: 1, padding: "32px 40px", maxWidth: 1100 }}>
         {/* Header */}
-        <div style={{ marginBottom: 36 }}>
-          <h1
-            style={{ fontSize: 28, fontWeight: 800, marginBottom: 6 }}
-            className="gradient-text"
-          >
-            Contract Dashboard
+        <div style={{ marginBottom: 40 }}>
+          <h1 style={{ fontSize: 30, fontWeight: 800, color: "#e2e8f0", marginBottom: 6 }}>
+            Dashboard
           </h1>
-          <p style={{ color: "#8888aa", fontSize: 14 }}>
-            Upload and analyze contracts with AI-powered clause detection and risk analysis.
+          <p style={{ fontSize: 14, color: "#555577" }}>
+            Upload contracts and track AI analysis progress
           </p>
         </div>
 
-        {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, marginBottom: 32 }}>
-          {[
-            {
-              label: "Total Contracts",
-              value: stats.total,
-              icon: "📄",
-              color: "#6366f1",
-            },
-            {
-              label: "Analyzed",
-              value: stats.completed,
-              icon: "✅",
-              color: "#22c55e",
-            },
-            {
-              label: "Processing",
-              value: contracts.filter((c) => c.status === "processing").length,
-              icon: "⚡",
-              color: "#f59e0b",
-            },
-          ].map((stat) => (
-            <div key={stat.label} className="card" style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              <div
-                style={{
-                  width: 48, height: 48, borderRadius: 14,
-                  background: `${stat.color}15`,
-                  border: `1px solid ${stat.color}30`,
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 22,
-                }}
-              >
-                {stat.icon}
-              </div>
-              <div>
-                <p style={{ fontSize: 26, fontWeight: 800, color: stat.color, lineHeight: 1 }}>
-                  {stat.value}
-                </p>
-                <p style={{ fontSize: 12, color: "#8888aa", marginTop: 4 }}>{stat.label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
         {/* Upload Zone */}
-        <div style={{ marginBottom: 32 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: "#f0f0ff", marginBottom: 14 }}>
-            Upload New Contract
-          </h2>
-          <UploadZone onUpload={handleUpload} uploading={uploading} />
+        <div style={{ marginBottom: 48, maxWidth: 560 }}>
+          <UploadZone onUploaded={handleUploaded} />
         </div>
 
-        {/* Error */}
-        {error && (
-          <div
-            className="fade-in"
-            style={{
-              background: "#ef444415", border: "1px solid #ef444430",
-              borderRadius: 10, padding: "12px 16px",
-              color: "#ef4444", fontSize: 13, marginBottom: 20,
-              display: "flex", alignItems: "center", gap: 8,
-            }}
-          >
-            <svg width="16" height="16" fill="none" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
-              <path d="M12 8v4M12 16h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            {error}
-            <button
-              onClick={() => setError(null)}
-              style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "#ef4444" }}
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Contracts List */}
+        {/* Contracts */}
         <div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: "#f0f0ff" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700, color: "#e2e8f0" }}>
               Recent Contracts
+              {contracts.length > 0 && (
+                <span style={{
+                  marginLeft: 10, fontSize: 12, fontWeight: 600,
+                  background: "#6366f118", color: "#6366f1",
+                  padding: "2px 8px", borderRadius: 99,
+                }}>
+                  {contracts.length}
+                </span>
+              )}
             </h2>
-            <span style={{ fontSize: 12, color: "#555577" }}>
-              {contracts.length} {contracts.length === 1 ? "document" : "documents"}
-            </span>
+            {contracts.length > 4 && (
+              <button
+                onClick={() => router.push("/contracts")}
+                style={{
+                  fontSize: 12, color: "#6366f1", background: "none",
+                  border: "none", cursor: "pointer", fontWeight: 600,
+                }}>
+                View all →
+              </button>
+            )}
           </div>
 
-          {loading ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  style={{
-                    height: 76, borderRadius: 14, background: "#14142a",
-                    border: "1px solid #252545", animation: "pulse-dot 1.5s ease infinite",
-                    opacity: 0.6,
-                  }}
-                />
-              ))}
-            </div>
-          ) : contracts.length === 0 ? (
-            <div
-              style={{
-                textAlign: "center", padding: "60px 20px",
-                background: "#0f0f1a", border: "1px dashed #252545",
-                borderRadius: 16,
-              }}
-            >
-              <div style={{ fontSize: 48, marginBottom: 16 }}>📋</div>
-              <p style={{ fontSize: 16, fontWeight: 600, color: "#f0f0ff", marginBottom: 8 }}>
-                No contracts yet
-              </p>
-              <p style={{ fontSize: 13, color: "#555577" }}>
-                Upload your first PDF or DOCX contract above to get started.
-              </p>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {contracts.map((contract, i) => (
-                <div
-                  key={contract.id}
-                  className="card fade-in"
-                  style={{
-                    cursor: contract.status === "completed" ? "pointer" : "default",
-                    display: "flex", alignItems: "center", gap: 16, padding: "16px 20px",
-                    animationDelay: `${i * 0.05}s`,
-                  }}
-                  onClick={() =>
-                    contract.status === "completed" && router.push(`/contracts/${contract.id}`)
-                  }
-                >
-                  {/* File icon */}
-                  <div
-                    style={{
-                      width: 44, height: 44, borderRadius: 12, flexShrink: 0,
-                      background: contract.file_type === "PDF" ? "#ef444410" : "#3b82f610",
-                      border: `1px solid ${contract.file_type === "PDF" ? "#ef444425" : "#3b82f625"}`,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                    }}
-                  >
-                    <svg
-                      width="20"
-                      height="20"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      style={{ color: contract.file_type === "PDF" ? "#ef4444" : "#3b82f6" }}
-                    >
-                      <path
-                        d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V9l-6-6z"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinejoin="round"
-                      />
-                      <path d="M9 3v6h6" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-
-                  {/* Info */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                      <p
-                        style={{
-                          fontSize: 14, fontWeight: 600, color: "#f0f0ff",
-                          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                        }}
-                      >
-                        {contract.title}
-                      </p>
-                      <FileTypePill type={contract.file_type} />
-                    </div>
-                    <p style={{ fontSize: 12, color: "#555577" }}>
-                      {formatDate(contract.created_at)}
-                    </p>
-                  </div>
-
-                  {/* Status */}
-                  <StatusBadge status={contract.status} />
-
-                  {/* Actions */}
-                  {contract.status === "completed" && (
-                    <button
-                      className="btn-ghost"
-                      onClick={(e) => { e.stopPropagation(); router.push(`/contracts/${contract.id}`); }}
-                      style={{ padding: "6px 12px", fontSize: 12, marginLeft: 4 }}
-                    >
-                      View Analysis
-                    </button>
-                  )}
-
-                  <button
-                    className="btn-danger"
-                    onClick={(e) => handleDelete(contract.id, e)}
-                    disabled={deletingId === contract.id}
-                    style={{ padding: "6px 10px" }}
-                    title="Delete contract"
-                  >
-                    {deletingId === contract.id ? (
-                      <div className="spinner" style={{ width: 14, height: 14 }} />
-                    ) : (
-                      <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
-                        <path
-                          d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    )}
-                  </button>
-                </div>
-              ))}
+          {loading && (
+            <div style={{ textAlign: "center", padding: "60px 0", color: "#555577" }}>
+              Loading contracts…
             </div>
           )}
+
+          {!loading && contracts.length === 0 && (
+            <div style={{
+              textAlign: "center", padding: "60px 0",
+              border: "1px dashed #1e1e3a", borderRadius: 14,
+            }}>
+              <p style={{ fontSize: 32, marginBottom: 10 }}>📭</p>
+              <p style={{ color: "#555577", fontSize: 14 }}>
+                No contracts yet. Upload your first document above.
+              </p>
+            </div>
+          )}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {contracts.slice(0, 8).map(c => (
+              <div
+                key={c.id}
+                id={`contract-card-${c.id}`}
+                onClick={() => c.status === "completed" && router.push(`/contracts/${c.id}`)}
+                style={{
+                  background: "linear-gradient(135deg, #0d0d2b, #12122a)",
+                  border: "1px solid #1a1a3e",
+                  borderRadius: 12,
+                  padding: "16px 20px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  cursor: c.status === "completed" ? "pointer" : "default",
+                  transition: "border-color 0.15s, background 0.15s",
+                }}
+                onMouseEnter={e => {
+                  if (c.status === "completed") {
+                    (e.currentTarget as HTMLDivElement).style.borderColor = "#6366f140";
+                    (e.currentTarget as HTMLDivElement).style.background =
+                      "linear-gradient(135deg, #0f0f2e, #14143a)";
+                  }
+                }}
+                onMouseLeave={e => {
+                  (e.currentTarget as HTMLDivElement).style.borderColor = "#1a1a3e";
+                  (e.currentTarget as HTMLDivElement).style.background =
+                    "linear-gradient(135deg, #0d0d2b, #12122a)";
+                }}
+              >
+                {/* Left: icon + info */}
+                <div style={{ display: "flex", alignItems: "center", gap: 14, flex: 1, minWidth: 0 }}>
+                  <span style={{
+                    fontSize: 22,
+                    background: c.file_type === "PDF" ? "#ef444412" : "#3b82f612",
+                    border: `1px solid ${c.file_type === "PDF" ? "#ef444420" : "#3b82f620"}`,
+                    borderRadius: 8,
+                    padding: "6px 8px",
+                  }}>
+                    {c.file_type === "PDF" ? "📕" : "📘"}
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{
+                      fontSize: 14, fontWeight: 600, color: "#e2e8f0",
+                      whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                    }}>
+                      {c.title}
+                    </p>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 3 }}>
+                      <StatusBadge contract={c} />
+                      {c.page_count > 0 && (
+                        <span style={{ fontSize: 11, color: "#555577" }}>
+                          {c.page_count} pages
+                        </span>
+                      )}
+                      <span style={{ fontSize: 11, color: "#555577" }}>{fmt(c.created_at)}</span>
+                    </div>
+                    {c.status === "processing" && (
+                      <MiniProgressBar pct={c.progress_pct ?? 0} />
+                    )}
+                    {c.status === "failed" && c.error_message && (
+                      <p style={{ fontSize: 11, color: "#ef4444", marginTop: 3 }}>
+                        {c.error_message.slice(0, 80)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: actions */}
+                <div style={{ display: "flex", gap: 8, marginLeft: 16, flexShrink: 0 }}>
+                  {c.status === "completed" && (
+                    <button
+                      id={`view-btn-${c.id}`}
+                      onClick={e => { e.stopPropagation(); router.push(`/contracts/${c.id}`); }}
+                      style={{
+                        padding: "6px 14px", borderRadius: 7, fontSize: 12, fontWeight: 600,
+                        background: "#6366f1", color: "#fff", border: "none", cursor: "pointer",
+                      }}>
+                      View →
+                    </button>
+                  )}
+                  <button
+                    id={`delete-btn-${c.id}`}
+                    onClick={e => handleDelete(e, c.id)}
+                    disabled={deleting === c.id}
+                    style={{
+                      padding: "6px 12px", borderRadius: 7, fontSize: 12, fontWeight: 600,
+                      background: "#ef444415", color: "#ef4444",
+                      border: "1px solid #ef444420", cursor: "pointer",
+                    }}>
+                    {deleting === c.id ? "…" : "✕"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </main>
+
+      <style>{`
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        @keyframes spin  { to{transform:rotate(360deg)} }
+      `}</style>
     </div>
   );
 }

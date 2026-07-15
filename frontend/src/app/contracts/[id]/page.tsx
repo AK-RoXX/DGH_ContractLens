@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import {
   getContract,
+  getProgress,
   getSummary,
   getClauses,
   getRisks,
@@ -53,7 +54,7 @@ function ClauseTypePill({ type }: { type: string }) {
     "Governing Law": { bg: "#8b5cf615", color: "#8b5cf6" },
     "Payment Terms": { bg: "#22c55e15", color: "#22c55e" },
     "Intellectual Property": { bg: "#06b6d415", color: "#06b6d4" },
-    "Force Majeure": { bg: "#f97316 15", color: "#f97316" },
+    "Force Majeure": { bg: "#f9731615", color: "#f97316" },
     "Non-Compete": { bg: "#ec489915", color: "#ec4899" },
     "Limitation of Liability": { bg: "#ef444415", color: "#ef4444" },
     Warranty: { bg: "#22c55e15", color: "#22c55e" },
@@ -299,7 +300,7 @@ function RisksTab({ contractId }: { contractId: string }) {
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                     <div style={{ background: "#ef444408", border: "1px solid #ef444415", borderRadius: 10, padding: "10px 12px" }}>
                       <p style={{ fontSize: 11, fontWeight: 600, color: "#ef4444", marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                        Why it's risky
+                        Why it&apos;s risky
                       </p>
                       <p style={{ fontSize: 13, color: "#c0c0e0", lineHeight: 1.6 }}>{risk.reason}</p>
                     </div>
@@ -332,7 +333,6 @@ function ChatTab({ contractId }: { contractId: string }) {
   const [loadingSession, setLoadingSession] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Load or create session
   useEffect(() => {
     (async () => {
       try {
@@ -360,7 +360,6 @@ function ChatTab({ contractId }: { contractId: string }) {
     setQuery("");
     setSending(true);
 
-    // Optimistic user message
     const tempId = `temp-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
@@ -374,7 +373,7 @@ function ChatTab({ contractId }: { contractId: string }) {
         { id: `user-${tempId}`, session_id: session.id, sender: "user", content: q, created_at: new Date().toISOString() },
         { id: result.message_id, session_id: session.id, sender: "ai", content: result.answer, citations: JSON.stringify(result.citations), created_at: new Date().toISOString() },
       ]);
-    } catch (e) {
+    } catch {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
     } finally {
       setSending(false);
@@ -392,7 +391,6 @@ function ChatTab({ contractId }: { contractId: string }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 280px)", minHeight: 480 }}>
-      {/* Messages */}
       <div
         style={{
           flex: 1, overflowY: "auto", padding: "16px 0",
@@ -456,7 +454,6 @@ function ChatTab({ contractId }: { contractId: string }) {
                 <div className={msg.sender === "user" ? "chat-bubble-user" : "chat-bubble-ai"}>
                   <p style={{ whiteSpace: "pre-wrap" }}>{msg.content}</p>
                 </div>
-                {/* Citations */}
                 {msg.sender === "ai" && msg.citations && (() => {
                   try {
                     const cits = JSON.parse(msg.citations);
@@ -500,11 +497,7 @@ function ChatTab({ contractId }: { contractId: string }) {
             <div className="chat-bubble-ai" style={{ padding: "14px 18px" }}>
               <div style={{ display: "flex", gap: 5 }}>
                 {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className="pulse-dot"
-                    style={{ animationDelay: `${i * 0.2}s` }}
-                  />
+                  <div key={i} className="pulse-dot" style={{ animationDelay: `${i * 0.2}s` }} />
                 ))}
               </div>
             </div>
@@ -514,7 +507,6 @@ function ChatTab({ contractId }: { contractId: string }) {
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
       <div
         style={{
           borderTop: "1px solid #252545", paddingTop: 16,
@@ -570,6 +562,163 @@ function LoadingCards({ count = 3 }: { count?: number }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Processing view — shown while AI pipeline is running
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PIPELINE_STEPS = [
+  { key: "Saving File",           pct: 5  },
+  { key: "Extracting Text",       pct: 10 },
+  { key: "Chunking Document",     pct: 22 },
+  { key: "Building Search Index", pct: 36 },
+  { key: "Detecting Clauses",     pct: 52 },
+  { key: "Analyzing Risks",       pct: 70 },
+  { key: "Generating Summary",    pct: 88 },
+];
+
+function ProcessingView({
+  contract,
+  onComplete,
+}: {
+  contract: Contract;
+  onComplete: () => void;
+}) {
+  const [pct, setPct]   = useState(contract.progress_pct ?? 0);
+  const [step, setStep] = useState(contract.processing_step ?? "Starting…");
+  const ref = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    ref.current = setInterval(async () => {
+      try {
+        const prog = await getProgress(contract.id);
+        setPct(prog.progress_pct ?? 0);
+        setStep(prog.processing_step ?? "");
+        if (prog.status === "completed" || prog.status === "failed") {
+          clearInterval(ref.current!);
+          onComplete();
+        }
+      } catch { /* ignore polling errors */ }
+    }, 2500);
+    return () => { if (ref.current) clearInterval(ref.current); };
+  }, [contract.id, onComplete]);
+
+  const activeIndex = PIPELINE_STEPS.findIndex(s => step === s.key);
+
+  return (
+    <div style={{
+      background: "linear-gradient(135deg, #0d0d2b, #12122a)",
+      border: "1px solid #6366f130",
+      borderRadius: 18, padding: "48px 40px", textAlign: "center",
+    }}>
+      {/* Spinner ring */}
+      <div style={{ position: "relative", width: 80, height: 80, margin: "0 auto 28px" }}>
+        <div style={{
+          width: 80, height: 80, borderRadius: "50%",
+          border: "3px solid #1a1a3e",
+          position: "absolute",
+        }} />
+        <div style={{
+          width: 80, height: 80, borderRadius: "50%",
+          border: "3px solid transparent",
+          borderTop: "3px solid #6366f1",
+          borderRight: "3px solid #8b5cf6",
+          position: "absolute",
+          animation: "spin 1.2s linear infinite",
+        }} />
+        <div style={{
+          position: "absolute", inset: 0,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 26,
+        }}>
+          ⚡
+        </div>
+      </div>
+
+      <h2 style={{ fontSize: 20, fontWeight: 800, color: "#e2e8f0", marginBottom: 8 }}>
+        AI Pipeline Running
+      </h2>
+      <p style={{ fontSize: 15, color: "#6366f1", fontWeight: 600, marginBottom: 28 }}>
+        {step === "completed" ? "Finishing up…" : (step || "Starting…")}
+      </p>
+
+      {/* Progress bar */}
+      <div style={{ maxWidth: 400, margin: "0 auto 28px" }}>
+        <div style={{
+          height: 6, background: "#1a1a3e", borderRadius: 99,
+          overflow: "hidden", marginBottom: 8,
+        }}>
+          <div style={{
+            height: "100%", width: `${pct}%`,
+            background: "linear-gradient(90deg, #6366f1, #8b5cf6)",
+            transition: "width 0.6s ease",
+            borderRadius: 99,
+          }} />
+        </div>
+        <p style={{ fontSize: 13, color: "#555577" }}>{pct}% complete</p>
+      </div>
+
+      {/* Step pills */}
+      <div style={{
+        display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap",
+        maxWidth: 520, margin: "0 auto",
+      }}>
+        {PIPELINE_STEPS.map((s, i) => {
+          const done   = pct >= s.pct;
+          const active = i === activeIndex;
+          return (
+            <span key={s.key} style={{
+              padding: "4px 10px", borderRadius: 99, fontSize: 11, fontWeight: 600,
+              background: done ? "#6366f120" : "#0d0d2b",
+              color: done ? "#6366f1" : "#333355",
+              border: `1px solid ${active ? "#6366f1" : done ? "#6366f130" : "#151530"}`,
+              transition: "all 0.4s",
+            }}>
+              {done && !active ? "✓ " : ""}{s.key}
+            </span>
+          );
+        })}
+      </div>
+
+      <p style={{ fontSize: 12, color: "#333355", marginTop: 24 }}>
+        Large documents (50–100 pages) may take 60–120 seconds
+      </p>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Failed view
+// ─────────────────────────────────────────────────────────────────────────────
+
+function FailedView({ contract }: { contract: Contract }) {
+  const router = useRouter();
+  return (
+    <div style={{
+      background: "#ef444408", border: "1px solid #ef444425",
+      borderRadius: 18, padding: "48px 40px", textAlign: "center",
+    }}>
+      <div style={{ fontSize: 48, marginBottom: 16 }}>⚠️</div>
+      <h2 style={{ fontSize: 20, fontWeight: 800, color: "#ef4444", marginBottom: 10 }}>
+        Processing Failed
+      </h2>
+      <p style={{
+        fontSize: 14, color: "#9999bb", maxWidth: 480,
+        margin: "0 auto 24px", lineHeight: 1.6,
+      }}>
+        {contract.error_message ?? "An unexpected error occurred while processing this contract."}
+      </p>
+      <button
+        onClick={() => router.push("/")}
+        style={{
+          padding: "10px 24px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+          background: "#ef4444", color: "#fff", border: "none", cursor: "pointer",
+        }}>
+        ← Back to Dashboard
+      </button>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Main Contract Detail Page
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -578,16 +727,16 @@ type TabId = "summary" | "clauses" | "risks" | "chat";
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: "summary", label: "Summary", icon: "📋" },
   { id: "clauses", label: "Clauses", icon: "🔍" },
-  { id: "risks", label: "Risks", icon: "⚠️" },
-  { id: "chat", label: "Chat", icon: "💬" },
+  { id: "risks",   label: "Risks",   icon: "⚠️" },
+  { id: "chat",    label: "Chat",    icon: "💬" },
 ];
 
 export default function ContractDetailPage() {
-  const { id } = useParams<{ id: string }>();
-  const router = useRouter();
-  const [contract, setContract] = useState<Contract | null>(null);
+  const { id }  = useParams<{ id: string }>();
+  const router  = useRouter();
+  const [contract,  setContract]  = useState<Contract | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("summary");
-  const [loading, setLoading] = useState(true);
+  const [loading,   setLoading]   = useState(true);
 
   const fetchContract = useCallback(async () => {
     if (!id) return;
@@ -603,6 +752,7 @@ export default function ContractDetailPage() {
 
   useEffect(() => { fetchContract(); }, [fetchContract]);
 
+  /* ── Loading skeleton ──────────────────────────────────────────────────── */
   if (loading || !contract) {
     return (
       <div style={{ display: "flex", minHeight: "100vh" }}>
@@ -614,26 +764,65 @@ export default function ContractDetailPage() {
     );
   }
 
+  const breadcrumb = (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 24, fontSize: 13, color: "#555577" }}>
+      <button
+        onClick={() => router.push("/")}
+        style={{ background: "none", border: "none", color: "#6366f1", cursor: "pointer", fontSize: 13, fontFamily: "'Outfit', sans-serif", padding: 0 }}
+      >
+        Dashboard
+      </button>
+      <span>/</span>
+      <span style={{ color: "#8888aa", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 320 }}>
+        {contract.title}
+      </span>
+    </div>
+  );
+
+  /* ── Processing view ───────────────────────────────────────────────────── */
+  if (contract.status === "processing" || contract.status === "pending") {
+    return (
+      <div style={{ display: "flex", minHeight: "100vh" }}>
+        <Sidebar />
+        <main style={{ flex: 1, padding: "32px 40px", maxWidth: 800 }}>
+          {breadcrumb}
+          <div style={{
+            marginBottom: 20, padding: "14px 20px",
+            background: "#0d0d2b", border: "1px solid #1a1a3e", borderRadius: 12,
+          }}>
+            <p style={{ fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>{contract.title}</p>
+            <p style={{ fontSize: 11, color: "#555577", marginTop: 2 }}>
+              {contract.file_type} · Queued for analysis
+            </p>
+          </div>
+          <ProcessingView contract={contract} onComplete={fetchContract} />
+        </main>
+        <style>{`@keyframes spin { to{transform:rotate(360deg)} }`}</style>
+      </div>
+    );
+  }
+
+  /* ── Failed view ───────────────────────────────────────────────────────── */
+  if (contract.status === "failed") {
+    return (
+      <div style={{ display: "flex", minHeight: "100vh" }}>
+        <Sidebar />
+        <main style={{ flex: 1, padding: "32px 40px", maxWidth: 800 }}>
+          {breadcrumb}
+          <FailedView contract={contract} />
+        </main>
+      </div>
+    );
+  }
+
+  /* ── Completed view (analysis tabs) ────────────────────────────────────── */
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
       <Sidebar />
-
       <main style={{ flex: 1, padding: "32px 40px", maxWidth: 1000 }}>
-        {/* Breadcrumb */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 24, fontSize: 13, color: "#555577" }}>
-          <button
-            onClick={() => router.push("/")}
-            style={{ background: "none", border: "none", color: "#6366f1", cursor: "pointer", fontSize: 13, fontFamily: "'Outfit', sans-serif", padding: 0 }}
-          >
-            Dashboard
-          </button>
-          <span>/</span>
-          <span style={{ color: "#8888aa", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 300 }}>
-            {contract.title}
-          </span>
-        </div>
+        {breadcrumb}
 
-        {/* Header */}
+        {/* Header card */}
         <div className="card" style={{ marginBottom: 28 }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
             <div
@@ -663,6 +852,11 @@ export default function ContractDetailPage() {
                   {contract.file_type}
                 </span>
                 <span className="badge badge-completed">✓ Analysis Complete</span>
+                {contract.page_count > 0 && (
+                  <span style={{ fontSize: 12, color: "#555577" }}>
+                    {contract.page_count} pages · {contract.chunk_count} chunks
+                  </span>
+                )}
                 <span style={{ fontSize: 12, color: "#555577" }}>
                   {new Date(contract.created_at).toLocaleDateString("en-US", {
                     month: "long", day: "numeric", year: "numeric",
@@ -673,7 +867,7 @@ export default function ContractDetailPage() {
           </div>
         </div>
 
-        {/* Tab Bar */}
+        {/* Tab bar */}
         <div className="tab-bar" style={{ marginBottom: 24 }}>
           {TABS.map((tab) => (
             <button
@@ -688,12 +882,12 @@ export default function ContractDetailPage() {
           ))}
         </div>
 
-        {/* Tab Content */}
+        {/* Tab content — only rendered when completed */}
         <div className="fade-in" key={activeTab}>
           {activeTab === "summary" && <SummaryTab contractId={id!} />}
           {activeTab === "clauses" && <ClausesTab contractId={id!} />}
-          {activeTab === "risks" && <RisksTab contractId={id!} />}
-          {activeTab === "chat" && <ChatTab contractId={id!} />}
+          {activeTab === "risks"   && <RisksTab   contractId={id!} />}
+          {activeTab === "chat"    && <ChatTab     contractId={id!} />}
         </div>
       </main>
     </div>

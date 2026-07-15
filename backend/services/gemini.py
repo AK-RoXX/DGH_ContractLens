@@ -114,7 +114,7 @@ Return a JSON object with exactly these keys:
 Return ONLY the raw JSON object, no markdown.
 
 CONTRACT TEXT:
-{full_text[:35000]}
+{full_text[:80000]}
 """
         result = self._call_json(
             prompt,

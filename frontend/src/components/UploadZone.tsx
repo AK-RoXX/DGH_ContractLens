@@ -1,178 +1,192 @@
 "use client";
-
-import { useCallback, useState } from "react";
+import { useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { uploadContract, Contract } from "@/lib/api";
 
 interface UploadZoneProps {
-  onUpload: (file: File) => void;
-  uploading: boolean;
+  onUploaded?: (contract: Contract) => void;
 }
 
-export default function UploadZone({ onUpload, uploading }: UploadZoneProps) {
+export default function UploadZone({ onUploaded }: UploadZoneProps) {
+  const router = useRouter();
   const [dragging, setDragging] = useState(false);
+  const [state, setState] = useState<"idle" | "uploading" | "queued" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState<{ id: string; title: string } | null>(null);
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragging(false);
-      const file = e.dataTransfer.files[0];
-      if (file) onUpload(file);
-    },
-    [onUpload]
-  );
+  const handleFile = useCallback(async (file: File) => {
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    if (!["pdf", "docx"].includes(ext ?? "")) {
+      setError("Only PDF and DOCX files are supported.");
+      setState("error");
+      return;
+    }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setState("uploading");
+    setError(null);
+    try {
+      const contract = await uploadContract(file);
+      setQueued({ id: contract.id, title: contract.title });
+      setState("queued");
+      onUploaded?.(contract);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Upload failed.");
+      setState("error");
+    }
+  }, [onUploaded]);
+
+  const onDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  }, [handleFile]);
+
+  const onInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) onUpload(file);
+    if (file) handleFile(file);
     e.target.value = "";
   };
 
+  const reset = () => { setState("idle"); setError(null); setQueued(null); };
+
+  /* ── Queued state ── */
+  if (state === "queued" && queued) {
+    return (
+      <div style={{
+        background: "linear-gradient(135deg, #0f172a, #1e1b4b)",
+        border: "1px solid #6366f130",
+        borderRadius: 16,
+        padding: "32px 28px",
+        textAlign: "center",
+      }}>
+        <div style={{ fontSize: 40, marginBottom: 12 }}>⚡</div>
+        <p style={{ fontSize: 16, fontWeight: 700, color: "#e2e8f0", marginBottom: 6 }}>
+          {queued.title}
+        </p>
+        <p style={{ fontSize: 13, color: "#8888aa", marginBottom: 20 }}>
+          Added to queue — AI pipeline running in the background
+        </p>
+        <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+          <button
+            id="view-processing-btn"
+            onClick={() => router.push(`/contracts/${queued.id}`)}
+            style={{
+              padding: "9px 20px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+              background: "#6366f1", color: "#fff", border: "none", cursor: "pointer",
+            }}>
+            Track Progress →
+          </button>
+          <button
+            id="upload-another-btn"
+            onClick={reset}
+            style={{
+              padding: "9px 20px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+              background: "transparent", color: "#8888aa",
+              border: "1px solid #252545", cursor: "pointer",
+            }}>
+            Upload Another
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* ── Uploading state ── */
+  if (state === "uploading") {
+    return (
+      <div style={{
+        background: "linear-gradient(135deg, #0f172a, #1e1b4b)",
+        border: "1px solid #6366f130",
+        borderRadius: 16,
+        padding: "40px 28px",
+        textAlign: "center",
+      }}>
+        <div style={{
+          width: 40, height: 40, border: "3px solid #6366f130",
+          borderTop: "3px solid #6366f1",
+          borderRadius: "50%", margin: "0 auto 16px",
+          animation: "spin 1s linear infinite",
+        }} />
+        <p style={{ fontSize: 14, color: "#8888aa" }}>Uploading file…</p>
+      </div>
+    );
+  }
+
+  /* ── Error state ── */
+  if (state === "error") {
+    return (
+      <div style={{
+        background: "#ef444408",
+        border: "1px solid #ef444430",
+        borderRadius: 16,
+        padding: "32px 28px",
+        textAlign: "center",
+      }}>
+        <div style={{ fontSize: 32, marginBottom: 10 }}>⚠️</div>
+        <p style={{ fontSize: 14, color: "#ef4444", marginBottom: 16 }}>{error}</p>
+        <button
+          id="upload-retry-btn"
+          onClick={reset}
+          style={{
+            padding: "8px 20px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+            background: "#ef4444", color: "#fff", border: "none", cursor: "pointer",
+          }}>
+          Try Again
+        </button>
+      </div>
+    );
+  }
+
+  /* ── Idle state ── */
   return (
-    <div
-      onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+    <label
+      id="upload-drop-zone"
+      htmlFor="file-input"
+      onDragEnter={() => setDragging(true)}
       onDragLeave={() => setDragging(false)}
-      onDrop={handleDrop}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={onDrop}
       style={{
-        border: `2px dashed ${dragging ? "#6366f1" : "#303060"}`,
+        display: "block",
+        background: dragging
+          ? "linear-gradient(135deg, #6366f115, #8b5cf612)"
+          : "linear-gradient(135deg, #0f172a, #1a1a3e)",
+        border: `2px dashed ${dragging ? "#6366f1" : "#252545"}`,
         borderRadius: 16,
         padding: "48px 32px",
         textAlign: "center",
-        background: dragging ? "#6366f108" : "#0f0f1a",
-        transition: "all 0.25s ease",
-        cursor: uploading ? "not-allowed" : "pointer",
-        position: "relative",
-      }}
-    >
-      {uploading ? (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
-          <div
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 16,
-              background: "linear-gradient(135deg, #6366f120, #8b5cf610)",
-              border: "1px solid #6366f130",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <div className="spinner" />
-          </div>
-          <div>
-            <p style={{ fontSize: 16, fontWeight: 600, color: "#f0f0ff", marginBottom: 6 }}>
-              Processing Contract...
-            </p>
-            <p style={{ fontSize: 13, color: "#8888aa", maxWidth: 340, margin: "0 auto" }}>
-              Extracting text, embedding chunks, detecting clauses &amp; risks.
-              <br />
-              This may take 15–60 seconds.
-            </p>
-          </div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 12,
-              color: "#6366f1",
-              fontWeight: 500,
-            }}
-          >
-            <div className="pulse-dot" style={{ background: "#6366f1" }} />
-            AI pipeline running
-          </div>
-        </div>
-      ) : (
-        <label
-          htmlFor="file-upload"
-          style={{ cursor: "pointer", display: "block" }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
-            <div
-              style={{
-                width: 64,
-                height: 64,
-                borderRadius: 18,
-                background: dragging
-                  ? "linear-gradient(135deg, #6366f1, #8b5cf6)"
-                  : "linear-gradient(135deg, #6366f120, #8b5cf610)",
-                border: `1px solid ${dragging ? "#6366f1" : "#6366f130"}`,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                transition: "all 0.25s",
-              }}
-            >
-              <svg
-                width="28"
-                height="28"
-                fill="none"
-                viewBox="0 0 24 24"
-                style={{ color: dragging ? "white" : "#6366f1" }}
-              >
-                <path
-                  d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m-4-4l4-4 4 4"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-
-            <div>
-              <p style={{ fontSize: 17, fontWeight: 600, color: "#f0f0ff", marginBottom: 6 }}>
-                {dragging ? "Drop your contract here" : "Upload a Contract"}
-              </p>
-              <p style={{ fontSize: 13, color: "#8888aa" }}>
-                Drag &amp; drop a PDF or DOCX file, or{" "}
-                <span style={{ color: "#6366f1", fontWeight: 500 }}>browse</span>
-              </p>
-            </div>
-
-            <div style={{ display: "flex", gap: 8 }}>
-              {["PDF", "DOCX"].map((fmt) => (
-                <span
-                  key={fmt}
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    padding: "3px 10px",
-                    borderRadius: 100,
-                    background: "#6366f115",
-                    border: "1px solid #6366f130",
-                    color: "#6366f1",
-                  }}
-                >
-                  {fmt}
-                </span>
-              ))}
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  padding: "3px 10px",
-                  borderRadius: 100,
-                  background: "#303060",
-                  border: "1px solid #404070",
-                  color: "#8888aa",
-                }}
-              >
-                Max 25MB
-              </span>
-            </div>
-          </div>
-
-          <input
-            id="file-upload"
-            type="file"
-            accept=".pdf,.docx"
-            onChange={handleFileChange}
-            style={{ display: "none" }}
-            disabled={uploading}
-          />
-        </label>
-      )}
-    </div>
+        cursor: "pointer",
+        transition: "all 0.2s ease",
+      }}>
+      <input
+        id="file-input"
+        type="file"
+        accept=".pdf,.docx"
+        onChange={onInputChange}
+        style={{ display: "none" }}
+      />
+      <div style={{ fontSize: 48, marginBottom: 16, filter: dragging ? "none" : "grayscale(0.3)" }}>
+        📄
+      </div>
+      <p style={{ fontSize: 17, fontWeight: 700, color: "#e2e8f0", marginBottom: 8 }}>
+        {dragging ? "Drop to upload" : "Drop your contract here"}
+      </p>
+      <p style={{ fontSize: 13, color: "#555577", marginBottom: 20 }}>
+        PDF or DOCX · up to 100 pages · AI analysis starts immediately
+      </p>
+      <span style={{
+        display: "inline-block",
+        padding: "10px 24px",
+        borderRadius: 8,
+        background: "linear-gradient(135deg, #6366f1, #8b5cf6)",
+        color: "#fff",
+        fontSize: 13,
+        fontWeight: 600,
+        boxShadow: "0 4px 20px #6366f140",
+      }}>
+        Browse Files
+      </span>
+    </label>
   );
 }

@@ -14,6 +14,27 @@ const navItems = [
       </svg>
     ),
   },
+  {
+    href: "/contracts",
+    label: "Contracts",
+    icon: (
+      <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
+        <rect x="4" y="2" width="16" height="20" rx="2" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    href: "/compare",
+    label: "Compare",
+    icon: (
+      <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="9" height="18" rx="2" stroke="currentColor" strokeWidth="1.8" />
+        <rect x="13" y="3" width="9" height="18" rx="2" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M11 12h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    ),
+  },
 ];
 
 export default function Sidebar() {

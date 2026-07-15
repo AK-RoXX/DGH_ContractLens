@@ -1,16 +1,23 @@
 """
-Contracts router — handles upload, list, retrieve, and delete operations.
-The upload endpoint runs the full AI processing pipeline synchronously.
+Contracts router — upload, list, retrieve, delete.
+
+Upload now returns 202 Accepted immediately. The full AI pipeline
+(extract → chunk → index → clauses → risks → summary) runs in a
+background thread via FastAPI BackgroundTasks and writes granular
+progress updates to the Contract table.
+
+Poll GET /api/contracts/{id}/progress to track processing state.
 """
 import os
 import logging
 from typing import List, Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from sqlmodel import Session, select
 
 from config import settings
-from database.config import get_session
-from database.models import Contract, Clause, Risk
+from database.config import get_session, engine
+from database.models import Contract, Clause, Risk, ChatSession, Message
 from services.extraction import (
     extract_text_from_pdf,
     extract_text_from_docx,
@@ -24,35 +31,139 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/contracts", tags=["Contracts"])
 
 
-def _get_gemini() -> GeminiService:
-    return GeminiService(settings.GEMINI_API_KEY)
+# ──────────────────────────────────────────────────────────────────────────────
+# Background pipeline helpers
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _progress(contract_id: str, step: str, pct: int) -> None:
+    """Write a progress snapshot to the DB. Creates its own session."""
+    try:
+        with Session(engine) as s:
+            c = s.get(Contract, contract_id)
+            if c:
+                c.processing_step = step
+                c.progress_pct = pct
+                s.add(c)
+                s.commit()
+    except Exception as e:
+        logger.warning(f"Progress update failed for {contract_id}: {e}")
 
 
-def _get_vector_store() -> VectorStoreService:
-    return VectorStoreService(settings.CHROMA_DIR)
+def _run_pipeline(contract_id: str, file_path: str, file_type: str) -> None:
+    """
+    Full AI pipeline that runs in a background thread.
+    Updates processing_step + progress_pct at every stage.
+    """
+    try:
+        # ── 1. Extract text ────────────────────────────────────────────────
+        _progress(contract_id, "Extracting Text", 10)
+        if file_type == "PDF":
+            pages = extract_text_from_pdf(file_path)
+        else:
+            pages = extract_text_from_docx(file_path)
+
+        if not pages:
+            raise ValueError(
+                "No readable text found. The file may be a scanned/image-only PDF."
+            )
+
+        full_text = get_full_text(pages)
+        page_count = len(pages)
+
+        # ── 2. Adaptive chunking ───────────────────────────────────────────
+        _progress(contract_id, "Chunking Document", 22)
+        chunks = chunk_text(pages)
+        chunk_count = len(chunks)
+        logger.info(f"{contract_id}: {page_count} pages → {chunk_count} chunks")
+
+        # ── 3. Vector indexing ─────────────────────────────────────────────
+        _progress(contract_id, "Building Search Index", 36)
+        VectorStoreService(settings.CHROMA_DIR).index_contract(contract_id, chunks)
+
+        # ── 4. Clause detection ────────────────────────────────────────────
+        _progress(contract_id, "Detecting Clauses", 52)
+        gemini = GeminiService(settings.GEMINI_API_KEY)
+        clauses_data = gemini.analyze_clauses(full_text)
+        logger.info(f"{contract_id}: {len(clauses_data)} clauses detected")
+
+        # ── 5. Risk analysis ───────────────────────────────────────────────
+        _progress(contract_id, "Analyzing Risks", 70)
+        risks_data = gemini.analyze_risks(full_text, clauses_data)
+        logger.info(f"{contract_id}: {len(risks_data)} risks identified")
+
+        # ── 6. Summary generation ──────────────────────────────────────────
+        _progress(contract_id, "Generating Summary", 88)
+        summary_data = gemini.generate_summary(full_text)
+
+        # ── 7. Persist everything ──────────────────────────────────────────
+        with Session(engine) as s:
+            c = s.get(Contract, contract_id)
+            if not c:
+                logger.error(f"Contract {contract_id} vanished mid-pipeline!")
+                return
+
+            c.raw_text = full_text[:100000]
+            c.executive_summary = summary_data.get("executive_summary", "")
+            c.legal_summary = summary_data.get("legal_summary", "")
+            c.status = "completed"
+            c.processing_step = "completed"
+            c.progress_pct = 100
+            c.page_count = page_count
+            c.chunk_count = chunk_count
+            s.add(c)
+
+            for cl in clauses_data:
+                s.add(Clause(
+                    contract_id=contract_id,
+                    clause_type=cl.get("clause_type", "Other"),
+                    extracted_text=str(cl.get("extracted_text", ""))[:2000],
+                    explanation=str(cl.get("explanation", ""))[:500],
+                    confidence_score=float(cl.get("confidence_score", 0.5)),
+                    page_number=int(cl.get("page_number", 1)),
+                ))
+
+            for r in risks_data:
+                s.add(Risk(
+                    contract_id=contract_id,
+                    severity=r.get("severity", "Medium"),
+                    example_text=str(r.get("example_text", ""))[:1000],
+                    reason=str(r.get("reason", ""))[:600],
+                    recommendation=str(r.get("recommendation", ""))[:600],
+                    page_number=int(r.get("page_number", 1)),
+                ))
+
+            s.commit()
+        logger.info(f"Contract {contract_id} ✓ pipeline complete")
+
+    except Exception as e:
+        logger.error(f"Pipeline failed [{contract_id}]: {e}", exc_info=True)
+        try:
+            with Session(engine) as s:
+                c = s.get(Contract, contract_id)
+                if c:
+                    c.status = "failed"
+                    c.processing_step = "Failed"
+                    c.error_message = str(e)[:500]
+                    s.add(c)
+                    s.commit()
+        except Exception as inner:
+            logger.error(f"Could not write failed status: {inner}")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# POST /api/contracts — Upload + process a contract
+# POST /api/contracts/ — Upload (202 Accepted, pipeline runs in background)
 # ──────────────────────────────────────────────────────────────────────────────
 
-@router.post("/", status_code=201)
+@router.post("/", status_code=202)
 async def upload_contract(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     title: Optional[str] = Form(None),
     session: Session = Depends(get_session),
 ):
     """
-    Accepts a PDF or DOCX file, runs the full synchronous AI pipeline:
-      1. Save file to disk
-      2. Extract text (PyMuPDF / python-docx)
-      3. Chunk text and embed via Google text-embedding-004
-      4. Index embeddings in ChromaDB
-      5. Detect clauses, risks, and generate summaries via Gemini
-      6. Persist all results to PostgreSQL
-
-    Returns the created Contract record.
-    Note: Processing may take 15–60 seconds depending on contract length.
+    Saves the file and immediately returns 202 with the new contract record.
+    Poll GET /api/contracts/{id}/progress to track AI pipeline progress.
     """
     filename = file.filename or "document"
     ext = os.path.splitext(filename)[1].lower()
@@ -61,14 +172,15 @@ async def upload_contract(
         raise HTTPException(400, detail="Only PDF and DOCX files are supported.")
 
     file_type = "PDF" if ext == ".pdf" else "DOCX"
-
-    # 1. Persist file to local uploads directory
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+
     contract = Contract(
-        title=title or filename,
+        title=title or os.path.splitext(filename)[0],
         file_type=file_type,
-        file_path="",  # set after we know the id
+        file_path="",
         status="processing",
+        processing_step="Saving File",
+        progress_pct=5,
     )
     session.add(contract)
     session.commit()
@@ -83,102 +195,54 @@ async def upload_contract(
     with open(file_path, "wb") as f:
         f.write(content)
 
-    logger.info(f"Saved contract file: {file_path}")
-
-    try:
-        # 2. Extract text
-        if file_type == "PDF":
-            pages = extract_text_from_pdf(file_path)
-        else:
-            pages = extract_text_from_docx(file_path)
-
-        if not pages:
-            raise ValueError("No text could be extracted from the file.")
-
-        full_text = get_full_text(pages)
-        chunks = chunk_text(pages)
-        logger.info(f"Extracted {len(pages)} pages, {len(chunks)} chunks for {contract.id}")
-
-        # Embed chunks and index in ChromaDB
-        # ChromaDB uses its built-in ONNX model (all-MiniLM-L6-v2) automatically
-        vector_store = _get_vector_store()
-        vector_store.index_contract(contract.id, chunks)
-        logger.info(f"Indexed {len(chunks)} chunks for contract {contract.id}")
-
-        # 3. AI analysis (Gemini)
-        gemini = _get_gemini()
-        logger.info("Running clause detection...")
-        clauses_data = gemini.analyze_clauses(full_text)
-
-        logger.info("Running risk analysis...")
-        risks_data = gemini.analyze_risks(full_text, clauses_data)
-
-        logger.info("Generating summaries...")
-        summary_data = gemini.generate_summary(full_text)
-
-        # 6. Persist to PostgreSQL
-        contract.raw_text = full_text[:50000]  # cap at 50k chars for DB storage
-        contract.executive_summary = summary_data.get("executive_summary", "")
-        contract.legal_summary = summary_data.get("legal_summary", "")
-        contract.status = "completed"
-        session.add(contract)
-
-        for clause in clauses_data:
-            db_clause = Clause(
-                contract_id=contract.id,
-                clause_type=clause.get("clause_type", "Other"),
-                extracted_text=str(clause.get("extracted_text", ""))[:2000],
-                explanation=str(clause.get("explanation", ""))[:500],
-                confidence_score=float(clause.get("confidence_score", 0.5)),
-                page_number=int(clause.get("page_number", 1)),
-            )
-            session.add(db_clause)
-
-        for risk in risks_data:
-            db_risk = Risk(
-                contract_id=contract.id,
-                severity=risk.get("severity", "Medium"),
-                example_text=str(risk.get("example_text", ""))[:1000],
-                reason=str(risk.get("reason", ""))[:600],
-                recommendation=str(risk.get("recommendation", ""))[:600],
-                page_number=int(risk.get("page_number", 1)),
-            )
-            session.add(db_risk)
-
-        session.commit()
-        session.refresh(contract)
-        logger.info(f"Contract {contract.id} processing complete.")
-
-    except Exception as e:
-        logger.error(f"Processing failed for contract {contract.id}: {e}", exc_info=True)
-        contract.status = "failed"
-        session.add(contract)
-        session.commit()
-        raise HTTPException(500, detail=f"Contract processing failed: {str(e)}")
-
+    logger.info(f"Accepted upload: {contract.id} ({filename})")
+    background_tasks.add_task(_run_pipeline, contract.id, file_path, file_type)
     return contract
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# GET /api/contracts — List all contracts
+# GET /api/contracts/ — List all contracts
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/", response_model=List[Contract])
-def list_contracts(session: Session = Depends(get_session)):
-    """Returns all contracts ordered by creation date (newest first)."""
-    contracts = session.exec(
-        select(Contract).order_by(Contract.created_at.desc())
-    ).all()
+def list_contracts(
+    status: Optional[str] = None,
+    file_type: Optional[str] = None,
+    sort: Optional[str] = "newest",
+    session: Session = Depends(get_session),
+):
+    """
+    Returns contracts with optional filtering and sorting.
+    - status: pending | processing | completed | failed
+    - file_type: PDF | DOCX
+    - sort: newest (default) | oldest | title_asc | title_desc
+    """
+    query = select(Contract)
+    if status:
+        query = query.where(Contract.status == status)
+    if file_type:
+        query = query.where(Contract.file_type == file_type.upper())
+
+    contracts = session.exec(query).all()
+
+    if sort == "oldest":
+        contracts = sorted(contracts, key=lambda c: c.created_at)
+    elif sort == "title_asc":
+        contracts = sorted(contracts, key=lambda c: c.title.lower())
+    elif sort == "title_desc":
+        contracts = sorted(contracts, key=lambda c: c.title.lower(), reverse=True)
+    else:  # newest (default)
+        contracts = sorted(contracts, key=lambda c: c.created_at, reverse=True)
+
     return contracts
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# GET /api/contracts/{id} — Get a single contract
+# GET /api/contracts/{id} — Single contract
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/{contract_id}", response_model=Contract)
 def get_contract(contract_id: str, session: Session = Depends(get_session)):
-    """Returns a single contract by ID including summaries."""
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(404, detail="Contract not found.")
@@ -186,45 +250,36 @@ def get_contract(contract_id: str, session: Session = Depends(get_session)):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# DELETE /api/contracts/{id} — Delete a contract and all associated data
+# DELETE /api/contracts/{id} — Delete contract and all related data
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.delete("/{contract_id}")
 def delete_contract(contract_id: str, session: Session = Depends(get_session)):
-    """
-    Deletes the contract record, all associated clauses/risks/sessions/messages,
-    the uploaded file from disk, and the ChromaDB vector collection.
-    """
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(404, detail="Contract not found.")
 
-    # Delete file from disk
     if contract.file_path and os.path.exists(contract.file_path):
         try:
             os.remove(contract.file_path)
         except OSError as e:
             logger.warning(f"Could not delete file {contract.file_path}: {e}")
 
-    # Delete vector store collection
     try:
-        vector_store = _get_vector_store()
-        vector_store.delete_contract(contract_id)
+        VectorStoreService(settings.CHROMA_DIR).delete_contract(contract_id)
     except Exception as e:
         logger.warning(f"Could not delete ChromaDB collection: {e}")
 
-    # Cascade delete related DB records
-    from database.models import ChatSession, Message
     for clause in session.exec(select(Clause).where(Clause.contract_id == contract_id)).all():
         session.delete(clause)
     for risk in session.exec(select(Risk).where(Risk.contract_id == contract_id)).all():
         session.delete(risk)
     for cs in session.exec(select(ChatSession).where(ChatSession.contract_id == contract_id)).all():
+        from database.models import Message
         for msg in session.exec(select(Message).where(Message.session_id == cs.id)).all():
             session.delete(msg)
         session.delete(cs)
 
     session.delete(contract)
     session.commit()
-
     return {"message": "Contract deleted successfully.", "contract_id": contract_id}
