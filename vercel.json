@@ -11,16 +11,18 @@
     },
     "rewrites": [
         {
-            "source": "/api/backend(/.*)?",
+            "source": "/api/backend/(.*)",
+            "destination": "/api/$1"
+        },
+        {
+            "source": "/api/(.*)",
             "destination": {
-                "type": "service",
                 "service": "backend"
             }
         },
         {
-            "source": "/(.*)",
+            "source": "/((?!api/).*)",
             "destination": {
-                "type": "service",
                 "service": "frontend"
             }
         }
