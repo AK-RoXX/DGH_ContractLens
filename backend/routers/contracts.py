@@ -10,9 +10,10 @@ Poll GET /api/contracts/{id}/progress to track processing state.
 """
 import os
 import logging
+from datetime import datetime, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, Request
 from sqlmodel import Session, select
 
 from config import settings
@@ -156,6 +157,7 @@ def _run_pipeline(contract_id: str, file_path: str, file_type: str) -> None:
 
 @router.post("/", status_code=202)
 async def upload_contract(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     title: Optional[str] = Form(None),
@@ -164,7 +166,30 @@ async def upload_contract(
     """
     Saves the file and immediately returns 202 with the new contract record.
     Poll GET /api/contracts/{id}/progress to track AI pipeline progress.
+    Restricted to 5 uploads per IP address per day.
     """
+    # ── 1. Determine client IP (headers look through proxies like Vercel) ──
+    x_forwarded_for = request.headers.get("x-forwarded-for")
+    if x_forwarded_for:
+        client_ip = x_forwarded_for.split(",")[0].strip()
+    else:
+        client_ip = request.client.host if request.client else "unknown"
+
+    # ── 2. Check upload rate limit (5 uploads per 24 hours per IP) ──
+    one_day_ago = datetime.utcnow() - timedelta(days=1)
+    upload_count = session.exec(
+        select(Contract)
+        .where(Contract.client_ip == client_ip)
+        .where(Contract.created_at >= one_day_ago)
+    ).all()
+
+    if len(upload_count) >= 5:
+        logger.warning(f"Rate limit exceeded for IP {client_ip} ({len(upload_count)} uploads in last 24h)")
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded. You can upload up to 5 documents per day."
+        )
+
     filename = file.filename or "document"
     ext = os.path.splitext(filename)[1].lower()
 
@@ -178,6 +203,7 @@ async def upload_contract(
         title=title or os.path.splitext(filename)[0],
         file_type=file_type,
         file_path="",
+        client_ip=client_ip,
         status="processing",
         processing_step="Saving File",
         progress_pct=5,
@@ -195,7 +221,7 @@ async def upload_contract(
     with open(file_path, "wb") as f:
         f.write(content)
 
-    logger.info(f"Accepted upload: {contract.id} ({filename})")
+    logger.info(f"Accepted upload: {contract.id} ({filename}) from IP {client_ip}")
     background_tasks.add_task(_run_pipeline, contract.id, file_path, file_type)
     return contract
 

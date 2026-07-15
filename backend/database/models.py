@@ -15,6 +15,9 @@ class Contract(SQLModel, table=True):
     file_type: str                      # "PDF" | "DOCX"
     status: str = "pending"             # pending | processing | completed | failed
 
+    # Rate limiting & auditing
+    client_ip: Optional[str] = Field(default=None)
+
     # Processing progress (updated by background task)
     processing_step: str = "pending"    # human-readable current step
     progress_pct: int = 0               # 0–100
