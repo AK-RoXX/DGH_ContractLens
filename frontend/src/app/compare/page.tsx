@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useAuth } from "@clerk/nextjs";
 import Sidebar from "@/components/Sidebar";
 import {
   getContracts, createComparison, getComparison,
@@ -64,6 +65,7 @@ function AssessmentBadge({ assessment }: { assessment: string }) {
 /* ── main component ───────────────────────────────────────────────────────── */
 
 export default function ComparePage() {
+  const { isLoaded, userId } = useAuth();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [v1Id, setV1Id] = useState("");
   const [v2Id, setV2Id] = useState("");
@@ -73,10 +75,12 @@ export default function ComparePage() {
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    getContracts({ status: "completed", sort: "newest" })
-      .then(setContracts)
-      .catch(() => { });
-  }, []);
+    if (isLoaded && userId) {
+      getContracts({ status: "completed", sort: "newest" })
+        .then(setContracts)
+        .catch(() => { });
+    }
+  }, [isLoaded, userId]);
 
   const stopPolling = () => {
     if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }

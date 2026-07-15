@@ -1,15 +1,27 @@
 """
 Analysis router — clauses, risks, summary, and progress endpoints.
 All analysis data is pre-computed by the background pipeline.
+Ensures document requests are scoped by Clerk JWT token authentication.
 """
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 
 from database.config import get_session
 from database.models import Contract, Clause, Risk
+from services.auth import get_current_user
 
 router = APIRouter(prefix="/api/contracts", tags=["Analysis"])
+
+
+def _verify_ownership(contract: Contract, current_user: dict) -> None:
+    """Verifies that the contract belongs to the current user."""
+    user_id = current_user.get("sub")
+    if user_id and contract.user_id != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this contract analysis.",
+        )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -17,7 +29,11 @@ router = APIRouter(prefix="/api/contracts", tags=["Analysis"])
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/{contract_id}/progress")
-def get_progress(contract_id: str, session: Session = Depends(get_session)):
+def get_progress(
+    contract_id: str,
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
     """
     Returns live processing state for a contract.
     Frontend polls this every 2–3 seconds while status == 'processing'.
@@ -25,6 +41,9 @@ def get_progress(contract_id: str, session: Session = Depends(get_session)):
     c = session.get(Contract, contract_id)
     if not c:
         raise HTTPException(404, detail="Contract not found.")
+
+    _verify_ownership(c, current_user)
+
     return {
         "id":              contract_id,
         "status":          c.status,
@@ -41,10 +60,17 @@ def get_progress(contract_id: str, session: Session = Depends(get_session)):
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/{contract_id}/clauses", response_model=List[Clause])
-def get_clauses(contract_id: str, session: Session = Depends(get_session)):
+def get_clauses(
+    contract_id: str,
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(404, detail="Contract not found.")
+
+    _verify_ownership(contract, current_user)
+
     if contract.status != "completed":
         raise HTTPException(409, detail=f"Contract not yet processed (status: {contract.status}).")
 
@@ -61,10 +87,17 @@ def get_clauses(contract_id: str, session: Session = Depends(get_session)):
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/{contract_id}/risks", response_model=List[Risk])
-def get_risks(contract_id: str, session: Session = Depends(get_session)):
+def get_risks(
+    contract_id: str,
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(404, detail="Contract not found.")
+
+    _verify_ownership(contract, current_user)
+
     if contract.status != "completed":
         raise HTTPException(409, detail=f"Contract not yet processed (status: {contract.status}).")
 
@@ -80,10 +113,17 @@ def get_risks(contract_id: str, session: Session = Depends(get_session)):
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/{contract_id}/summary")
-def get_summary(contract_id: str, session: Session = Depends(get_session)):
+def get_summary(
+    contract_id: str,
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(404, detail="Contract not found.")
+
+    _verify_ownership(contract, current_user)
+
     if contract.status != "completed":
         raise HTTPException(409, detail=f"Contract not yet processed (status: {contract.status}).")
 

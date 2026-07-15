@@ -1,111 +1,196 @@
 """
-ChromaDB vector store service.
-Uses ChromaDB's built-in ONNX embedding function (all-MiniLM-L6-v2 via onnxruntime)
-— no external API calls needed for embeddings.
-Swap this service for Pinecone/Qdrant in production by matching the interface.
+Vector store service supporting both local ChromaDB (local development)
+and Pinecone Cloud (production serverless Vercel deployments).
+
+Uses Pinecone's native Inference API with llama-text-embed-v2 for cloud embeddings.
 """
 import uuid
 import logging
-from typing import List, Dict
+from typing import List, Dict, Optional
 
 import chromadb
+from pinecone import Pinecone
 
 logger = logging.getLogger(__name__)
 
 
 class VectorStoreService:
-    """
-    Wrapper around ChromaDB for storing and querying contract chunk embeddings.
-    Each contract gets its own named collection.
-    ChromaDB handles all embedding internally via its default ONNX model.
-    """
+    def __init__(
+        self,
+        persist_dir: str = "./chroma_db",
+        pinecone_api_key: str = "",
+        index_name: str = "contractlens",
+        gemini_api_key: str = "",
+    ):
+        self.use_pinecone = bool(pinecone_api_key and index_name)
+        self.index_name = index_name
+        self.gemini_api_key = gemini_api_key
 
-    def __init__(self, persist_dir: str = "./chroma_db"):
-        self.client = chromadb.PersistentClient(path=persist_dir)
+        if self.use_pinecone:
+            logger.info("Initializing cloud Pinecone vector store service.")
+            self.pc = Pinecone(api_key=pinecone_api_key)
+            self.index = self.pc.Index(index_name)
+        else:
+            logger.info("Initializing local ChromaDB vector store service.")
+            self.chroma_client = chromadb.PersistentClient(path=persist_dir)
 
-    def _collection_name(self, contract_id: str) -> str:
-        """Normalize contract UUID to a valid ChromaDB collection name."""
+    def _namespace_name(self, contract_id: str) -> str:
+        """Standardizes namespace string for Pinecone / collection name for Chroma."""
         return f"contract_{contract_id.replace('-', '_')}"
+
+    def _get_pinecone_embeddings(self, texts: List[str], input_type: str = "passage") -> List[List[float]]:
+        """Calls Pinecone's Inference API to generate embeddings using llama-text-embed-v2."""
+        if not texts:
+            return []
+
+        # Batch in sizes of 30 to prevent payload limits
+        batch_size = 30
+        all_embeddings = []
+
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i : i + batch_size]
+            response = self.pc.inference.embed(
+                model="llama-text-embed-v2",
+                inputs=batch,
+                parameters={
+                    "input_type": input_type,
+                    "truncate": "END"
+                }
+            )
+            # Response is a list of embedding objects with a 'values' attribute/key
+            batch_vectors = [item["values"] for item in response]
+            all_embeddings.extend(batch_vectors)
+
+        return all_embeddings
 
     def index_contract(self, contract_id: str, chunks: List[Dict]) -> None:
         """
-        Creates (or recreates) a ChromaDB collection for the contract
-        and stores all chunks. ChromaDB automatically embeds the documents
-        using its built-in all-MiniLM-L6-v2 ONNX model.
-
-        Args:
-            contract_id: UUID string of the contract.
-            chunks: List of {"page_number", "text", "chunk_index"} dicts.
+        Generates embeddings and indexes contract chunks in Pinecone or ChromaDB.
         """
-        name = self._collection_name(contract_id)
-
-        # Drop existing collection to allow re-indexing
-        try:
-            self.client.delete_collection(name)
-        except Exception:
-            pass
-
-        collection = self.client.create_collection(
-            name=name,
-            metadata={"hnsw:space": "cosine"},
-        )
+        ns = self._namespace_name(contract_id)
 
         if not chunks:
             return
 
-        ids = [str(uuid.uuid4()) for _ in chunks]
-        documents = [c["text"] for c in chunks]
-        metadatas = [
-            {"page_number": c["page_number"], "chunk_index": c["chunk_index"]}
-            for c in chunks
-        ]
+        if self.use_pinecone:
+            logger.info(f"Indexing {len(chunks)} chunks in Pinecone namespace: {ns}")
+            documents = [c["text"] for c in chunks]
+            
+            # 1. Generate cloud Llama embeddings via Pinecone Inference API
+            embeddings = self._get_pinecone_embeddings(documents, input_type="passage")
+            
+            # 2. Package Pinecone payloads
+            vectors = []
+            for i, chunk in enumerate(chunks):
+                vectors.append({
+                    "id": str(uuid.uuid4()),
+                    "values": embeddings[i],
+                    "metadata": {
+                        "text": chunk["text"],
+                        "page_number": chunk["page_number"],
+                        "chunk_index": chunk["chunk_index"],
+                    }
+                })
 
-        # ChromaDB embeds the documents automatically using its built-in model
-        collection.add(ids=ids, documents=documents, metadatas=metadatas)
-        logger.info(f"Indexed {len(chunks)} chunks for contract {contract_id}")
+            # 3. Upsert to Pinecone
+            self.index.upsert(vectors=vectors, namespace=ns)
+            logger.info(f"Successfully upserted vectors to Pinecone for contract {contract_id}")
+        else:
+            # Fallback to local Chroma
+            # Drop existing collection to allow re-indexing
+            try:
+                self.chroma_client.delete_collection(ns)
+            except Exception:
+                pass
+
+            collection = self.chroma_client.create_collection(
+                name=ns,
+                metadata={"hnsw:space": "cosine"},
+            )
+
+            ids = [str(uuid.uuid4()) for _ in chunks]
+            documents = [c["text"] for c in chunks]
+            metadatas = [
+                {"page_number": c["page_number"], "chunk_index": c["chunk_index"]}
+                for c in chunks
+            ]
+            collection.add(ids=ids, documents=documents, metadatas=metadatas)
+            logger.info(f"Successfully indexed {len(chunks)} chunks in local Chroma collection {ns}")
 
     def search(self, contract_id: str, query: str, top_k: int = 5) -> List[Dict]:
         """
-        Performs semantic search using a plain-text query.
-        ChromaDB embeds the query automatically and returns the top-K
-        most similar chunks.
-
-        Returns:
-            List of {"document": str, "metadata": dict, "distance": float}
+        Finds the top-K semantically similar chunks for a contract.
         """
-        name = self._collection_name(contract_id)
+        ns = self._namespace_name(contract_id)
 
-        try:
-            collection = self.client.get_collection(name)
-        except Exception:
-            logger.warning(f"No ChromaDB collection found for contract {contract_id}")
-            return []
+        if self.use_pinecone:
+            try:
+                # 1. Embed query via Pinecone Inference API (type="query")
+                query_vector = self._get_pinecone_embeddings([query], input_type="query")[0]
+                
+                # 2. Query Pinecone
+                response = self.index.query(
+                    namespace=ns,
+                    vector=query_vector,
+                    top_k=top_k,
+                    include_metadata=True
+                )
+                
+                chunks = []
+                for match in response.get("matches", []):
+                    meta = match.get("metadata", {})
+                    chunks.append({
+                        "document": meta.get("text", ""),
+                        "metadata": {
+                            "page_number": meta.get("page_number", 1),
+                            "chunk_index": meta.get("chunk_index", 0),
+                        },
+                        # Distance proxy
+                        "distance": 1.0 - match.get("score", 0.0),
+                    })
+                return chunks
+            except Exception as e:
+                logger.error(f"Pinecone query failure for {contract_id}: {e}")
+                return []
+        else:
+            # Fallback to local Chroma
+            try:
+                collection = self.chroma_client.get_collection(ns)
+            except Exception:
+                logger.warning(f"No ChromaDB collection found for contract {contract_id}")
+                return []
 
-        count = collection.count()
-        if count == 0:
-            return []
+            count = collection.count()
+            if count == 0:
+                return []
 
-        results = collection.query(
-            query_texts=[query],
-            n_results=min(top_k, count),
-            include=["documents", "metadatas", "distances"],
-        )
+            results = collection.query(
+                query_texts=[query],
+                n_results=min(top_k, count),
+                include=["documents", "metadatas", "distances"],
+            )
 
-        chunks = []
-        for i in range(len(results["ids"][0])):
-            chunks.append({
-                "document": results["documents"][0][i],
-                "metadata": results["metadatas"][0][i],
-                "distance": results["distances"][0][i],
-            })
-
-        return chunks
+            chunks = []
+            for i in range(len(results["ids"][0])):
+                chunks.append({
+                    "document": results["documents"][0][i],
+                    "metadata": results["metadatas"][0][i],
+                    "distance": results["distances"][0][i],
+                })
+            return chunks
 
     def delete_contract(self, contract_id: str) -> None:
-        """Removes the contract's vector collection from ChromaDB."""
-        name = self._collection_name(contract_id)
-        try:
-            self.client.delete_collection(name)
-            logger.info(f"Deleted ChromaDB collection for contract {contract_id}")
-        except Exception:
-            pass
+        """Removes all indexed chunks associated with this contract."""
+        ns = self._namespace_name(contract_id)
+        if self.use_pinecone:
+            try:
+                self.index.delete(delete_all=True, namespace=ns)
+                logger.info(f"Deleted Pinecone namespace: {ns}")
+            except Exception as e:
+                logger.warning(f"Could not delete Pinecone namespace: {e}")
+        else:
+            try:
+                self.chroma_client.delete_collection(ns)
+                logger.info(f"Deleted ChromaDB collection: {ns}")
+            except Exception:
+                pass

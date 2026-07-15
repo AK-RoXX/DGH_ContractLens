@@ -17,6 +17,7 @@ class Contract(SQLModel, table=True):
 
     # Rate limiting & auditing
     client_ip: Optional[str] = Field(default=None)
+    user_id: Optional[str] = Field(default=None, index=True)
 
     # Processing progress (updated by background task)
     processing_step: str = "pending"    # human-readable current step
@@ -82,6 +83,7 @@ class ContractComparison(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     contract_v1_id: str = Field(foreign_key="contract.id", index=True)
     contract_v2_id: str = Field(foreign_key="contract.id", index=True)
+    user_id: Optional[str] = Field(default=None, index=True)
     status: str = "processing"          # processing | completed | failed
 
     # Text-level diff stats (JSON)

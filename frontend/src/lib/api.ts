@@ -135,12 +135,29 @@ export interface Comparison {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  // Inject Clerk session token dynamically in the browser environment
+  let authHeader = {};
+  if (typeof window !== "undefined") {
+    const clerk = (window as any).Clerk;
+    if (clerk?.session) {
+      try {
+        const token = await clerk.session.getToken();
+        if (token) {
+          authHeader = { Authorization: `Bearer ${token}` };
+        }
+      } catch (e) {
+        console.warn("Failed to retrieve Clerk auth token", e);
+      }
+    }
+  }
+
   const response = await fetch(`${API_BASE}${url}`, {
     ...options,
     headers: {
       ...(options?.body && !(options.body instanceof FormData)
         ? { "Content-Type": "application/json" }
         : {}),
+      ...authHeader,
       ...options?.headers,
     },
   });

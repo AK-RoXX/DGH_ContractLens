@@ -104,11 +104,12 @@ ContractLens/
 | Layer | Technology | Purpose |
 |---|---|---|
 | **LLM** | Gemini 2.5 Flash (`google-genai` v1) | Clause detection, risk analysis, summaries, comparison |
-| **Embeddings** | ChromaDB ONNX (`all-MiniLM-L6-v2`) | Local, no API key needed |
-| **Vector DB** | ChromaDB (persistent) | RAG search over contract chunks |
-| **Relational DB** | Neon PostgreSQL (serverless) | Contracts, clauses, risks, chat |
+| **Embeddings** | Pinecone Inference (`llama-text-embed-v2`) | Cloud-native, high-quality representation |
+| **Vector DB** | Pinecone Serverless | Multi-tenant isolated storage (Chroma fallback) |
+| **Relational DB** | Neon PostgreSQL (serverless) | Contracts, clauses, risks, chat sessions |
+| **Authentication** | Clerk (JWT token validation) | User access control and request scoping |
 | **Backend** | FastAPI + SQLModel | REST API with async background tasks |
-| **Frontend** | Next.js 15 (App Router) | Dark premium UI with live progress |
+| **Frontend** | Next.js 15 (App Router) | Dark premium UI with live progress and dynamic landing page |
 
 ---
 
@@ -203,13 +204,13 @@ Full interactive docs: `http://localhost:8000/docs`
 
 ## Roadmap
 
-- [ ] **Auth** — Clerk multi-tenant authentication
+- [x] **Auth** — Clerk multi-tenant authentication
 - [ ] **Cloud Storage** — Supabase Storage (replace local `uploads/`)
 - [ ] **Celery + Redis** — Proper task queue for production scaling
-- [ ] **Production Vector DB** — Pinecone or Qdrant Cloud
+- [x] **Production Vector DB** — Pinecone Cloud (llama-text-embed-v2 via Inference API)
 - [ ] **OCR Agent** — Scanned PDF support (Tesseract)
 - [ ] **Compliance Agent** — GDPR / HIPAA / NDAA audit
 - [ ] **Negotiation Agent** — AI redline suggestions per risk
 - [ ] **Report Export** — PDF / DOCX professional reports
 - [ ] **Analytics Dashboard** — Risk heatmaps, clause distribution charts
-- [ ] **Deploy** — Vercel (frontend) + Railway (backend + workers)
+- [x] **Deploy** — Vercel (frontend) + Railway/Vercel (backend + workers)

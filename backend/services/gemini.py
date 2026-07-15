@@ -6,7 +6,7 @@ Covers:
 """
 import json
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from google import genai
 from google.genai import types
@@ -129,14 +129,19 @@ CONTRACT TEXT:
         chunks: List[Dict],
         history: List[Dict],
         query: str,
+        clauses: Optional[List[Dict]] = None,
+        risks: Optional[List[Dict]] = None,
     ) -> Dict[str, Any]:
         """
-        Answers a user's question about the contract using retrieved RAG chunks.
+        Answers a user's question about the contract using retrieved RAG chunks
+        and pre-computed database findings (clauses and risks).
 
         Args:
-            chunks: Top-K chunks from ChromaDB similarity search.
+            chunks: Top-K chunks from similarity search.
             history: List of {"sender": "user"|"ai", "content": str} messages.
             query: The user's current question.
+            clauses: Optional list of pre-computed Clause dictionaries.
+            risks: Optional list of pre-computed Risk dictionaries.
 
         Returns:
             Dict with "answer" (str) and "citations" (list of dicts).
@@ -147,20 +152,44 @@ CONTRACT TEXT:
             context_parts.append(f"[Source {i+1} — Page {page}]:\n{chunk['document']}")
         context = "\n\n".join(context_parts)
 
+        # ── Format pre-computed context from database ──
+        db_context_parts = []
+        if clauses:
+            db_context_parts.append("IDENTIFIED CLAUSES IN CONTRACT:")
+            for c in clauses[:25]:
+                db_context_parts.append(
+                    f"- Type: {c.get('clause_type')} (Page {c.get('page_number')})\n"
+                    f"  Text: {c.get('extracted_text')}\n"
+                    f"  Explanation: {c.get('explanation')}"
+                )
+        if risks:
+            db_context_parts.append("IDENTIFIED LEGAL RISKS & MITIGATIONS:")
+            for r in risks[:25]:
+                db_context_parts.append(
+                    f"- Severity: {r.get('severity')} (Page {r.get('page_number')})\n"
+                    f"  Risky Text: {r.get('example_text')}\n"
+                    f"  Reason: {r.get('reason')}\n"
+                    f"  Recommendation: {r.get('recommendation')}"
+                )
+        db_context = "\n\n".join(db_context_parts)
+
         history_text = "\n".join(
             f"{'User' if m['sender'] == 'user' else 'Assistant'}: {m['content']}"
             for m in history[-6:]
         )
 
-        prompt = f"""You are ContractLens AI, an expert legal assistant. Answer the user's question based ONLY on the contract excerpts provided below.
+        prompt = f"""You are ContractLens AI, an expert legal assistant. Answer the user's question based on the contract excerpts and the pre-computed analysis provided below.
 
 Instructions:
-- Cite sources using their label, e.g. [Source 1 — Page 3].
-- If the answer cannot be found in the excerpts, say: "I could not find this information in the contract."
-- Be precise and concise. Do not hallucinate content not in the excerpts.
+- Cite sources using their label, e.g. [Source 1 — Page 3] for contract excerpts.
+- If the answer cannot be found in the excerpts or pre-computed analysis, say: "I could not find this information in the contract."
+- Be precise and concise. Do not hallucinate content.
 
 RETRIEVED CONTRACT EXCERPTS:
 {context}
+
+PRE-COMPUTED CONTRACT ANALYSIS FINDINGS (CLAUSES & RISKS):
+{db_context}
 
 CONVERSATION HISTORY:
 {history_text}

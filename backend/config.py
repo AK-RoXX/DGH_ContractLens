@@ -16,8 +16,16 @@ class Settings(BaseSettings):
     # Local file storage for uploaded contracts
     UPLOAD_DIR: str = "uploads"
 
-    # ChromaDB local vector store directory
+    # ChromaDB local vector store directory (fallback/reference)
     CHROMA_DIR: str = "chroma_db"
+
+    # Pinecone settings
+    PINECONE_API_KEY: str = ""
+    PINECONE_INDEX_NAME: str = "contractlens"
+
+    # Clerk Auth settings
+    CLERK_JWKS_URL: Optional[str] = None
+    CLERK_AUDIENCE: Optional[str] = None  # optional client ID validation
 
     # Load from .env file
     model_config = SettingsConfigDict(

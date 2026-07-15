@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useAuth } from "@clerk/nextjs";
 import Sidebar from "@/components/Sidebar";
 import {
   getContract,
@@ -734,6 +735,7 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
 export default function ContractDetailPage() {
   const { id }  = useParams<{ id: string }>();
   const router  = useRouter();
+  const { isLoaded, userId } = useAuth();
   const [contract,  setContract]  = useState<Contract | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("summary");
   const [loading,   setLoading]   = useState(true);
@@ -750,7 +752,11 @@ export default function ContractDetailPage() {
     }
   }, [id, router]);
 
-  useEffect(() => { fetchContract(); }, [fetchContract]);
+  useEffect(() => {
+    if (isLoaded && userId) {
+      fetchContract();
+    }
+  }, [isLoaded, userId, fetchContract]);
 
   /* ── Loading skeleton ──────────────────────────────────────────────────── */
   if (loading || !contract) {

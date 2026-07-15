@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserButton, useUser } from "@clerk/nextjs";
 
 const navItems = [
   {
-    href: "/",
+    href: "/dashboard",
     label: "Dashboard",
     icon: (
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
@@ -39,6 +40,7 @@ const navItems = [
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const { user } = useUser();
 
   return (
     <aside
@@ -116,8 +118,7 @@ export default function Sidebar() {
           Navigation
         </p>
         {navItems.map((item) => {
-          const isActive =
-            item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const isActive = pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}
@@ -145,25 +146,33 @@ export default function Sidebar() {
         })}
       </nav>
 
-      {/* Footer */}
+      {/* Clerk UserButton Profile Footer */}
       <div
         style={{
           padding: "16px 20px",
           borderTop: "1px solid #252545",
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
         }}
       >
-        <div
-          style={{
-            background: "linear-gradient(135deg, #6366f110, #8b5cf608)",
-            border: "1px solid #6366f125",
-            borderRadius: 10,
-            padding: "12px 14px",
+        <UserButton
+          appearance={{
+            elements: {
+              avatarBox: { width: 32, height: 32 },
+            }
           }}
-        >
-          <p style={{ fontSize: 12, fontWeight: 600, color: "#6366f1", marginBottom: 4 }}>
-            MVP Build
-          </p>
-        </div>
+        />
+        {user && (
+          <div style={{ minWidth: 0 }}>
+            <p style={{ fontSize: 13, fontWeight: 600, color: "#f0f0ff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {user.fullName || user.primaryEmailAddress?.emailAddress.split("@")[0]}
+            </p>
+            <p style={{ fontSize: 11, color: "#555577", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              User Profile
+            </p>
+          </div>
+        )}
       </div>
     </aside>
   );

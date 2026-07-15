@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@clerk/nextjs";
 import Sidebar from "@/components/Sidebar";
 import { getContracts, deleteContract, getProgress, Contract, ContractFilters } from "@/lib/api";
 
@@ -41,6 +42,7 @@ function StatusBadge({ status, step }: { status: string; step?: string }) {
 
 export default function ContractsPage() {
   const router = useRouter();
+  const { isLoaded, userId } = useAuth();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<TabId>("all");
@@ -62,7 +64,11 @@ export default function ContractsPage() {
     }
   }, [tab, sort, fileType]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (isLoaded && userId) {
+      load();
+    }
+  }, [isLoaded, userId, load]);
 
   // Poll processing contracts
   useEffect(() => {

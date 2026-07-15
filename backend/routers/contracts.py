@@ -27,9 +27,19 @@ from services.extraction import (
 )
 from services.gemini import GeminiService
 from services.vector_store import VectorStoreService
+from services.auth import get_current_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/contracts", tags=["Contracts"])
+
+
+def _get_vector_store() -> VectorStoreService:
+    return VectorStoreService(
+        persist_dir=settings.CHROMA_DIR,
+        pinecone_api_key=settings.PINECONE_API_KEY,
+        index_name=settings.PINECONE_INDEX_NAME,
+        gemini_api_key=settings.GEMINI_API_KEY,
+    )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -79,7 +89,7 @@ def _run_pipeline(contract_id: str, file_path: str, file_type: str) -> None:
 
         # ── 3. Vector indexing ─────────────────────────────────────────────
         _progress(contract_id, "Building Search Index", 36)
-        VectorStoreService(settings.CHROMA_DIR).index_contract(contract_id, chunks)
+        _get_vector_store().index_contract(contract_id, chunks)
 
         # ── 4. Clause detection ────────────────────────────────────────────
         _progress(contract_id, "Detecting Clauses", 52)
@@ -162,29 +172,36 @@ async def upload_contract(
     file: UploadFile = File(...),
     title: Optional[str] = Form(None),
     session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
 ):
     """
     Saves the file and immediately returns 202 with the new contract record.
     Poll GET /api/contracts/{id}/progress to track AI pipeline progress.
-    Restricted to 5 uploads per IP address per day.
+    Restricted to 5 uploads per user (or IP address if anonymous) per day.
     """
-    # ── 1. Determine client IP (headers look through proxies like Vercel) ──
+    # ── 1. Determine client IP and user_id ──
     x_forwarded_for = request.headers.get("x-forwarded-for")
     if x_forwarded_for:
         client_ip = x_forwarded_for.split(",")[0].strip()
     else:
         client_ip = request.client.host if request.client else "unknown"
 
-    # ── 2. Check upload rate limit (5 uploads per 24 hours per IP) ──
+    user_id = current_user.get("sub")
+
+    # ── 2. Check upload rate limit (5 uploads per 24 hours) ──
     one_day_ago = datetime.utcnow() - timedelta(days=1)
-    upload_count = session.exec(
-        select(Contract)
-        .where(Contract.client_ip == client_ip)
-        .where(Contract.created_at >= one_day_ago)
-    ).all()
+    
+    query = select(Contract).where(Contract.created_at >= one_day_ago)
+    if user_id:
+        query = query.where(Contract.user_id == user_id)
+    else:
+        query = query.where(Contract.client_ip == client_ip)
+        
+    upload_count = session.exec(query).all()
 
     if len(upload_count) >= 5:
-        logger.warning(f"Rate limit exceeded for IP {client_ip} ({len(upload_count)} uploads in last 24h)")
+        identifier = f"User {user_id}" if user_id else f"IP {client_ip}"
+        logger.warning(f"Rate limit exceeded for {identifier} ({len(upload_count)} uploads in last 24h)")
         raise HTTPException(
             status_code=429,
             detail="Rate limit exceeded. You can upload up to 5 documents per day."
@@ -204,6 +221,7 @@ async def upload_contract(
         file_type=file_type,
         file_path="",
         client_ip=client_ip,
+        user_id=user_id,
         status="processing",
         processing_step="Saving File",
         progress_pct=5,
@@ -221,7 +239,7 @@ async def upload_contract(
     with open(file_path, "wb") as f:
         f.write(content)
 
-    logger.info(f"Accepted upload: {contract.id} ({filename}) from IP {client_ip}")
+    logger.info(f"Accepted upload: {contract.id} ({filename}) from {user_id or client_ip}")
     background_tasks.add_task(_run_pipeline, contract.id, file_path, file_type)
     return contract
 
@@ -236,14 +254,22 @@ def list_contracts(
     file_type: Optional[str] = None,
     sort: Optional[str] = "newest",
     session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
 ):
     """
-    Returns contracts with optional filtering and sorting.
+    Returns contracts with optional filtering and sorting. Scoped to current user.
     - status: pending | processing | completed | failed
     - file_type: PDF | DOCX
     - sort: newest (default) | oldest | title_asc | title_desc
     """
+    user_id = current_user.get("sub")
     query = select(Contract)
+    if user_id:
+        query = query.where(Contract.user_id == user_id)
+    else:
+        # Fallback for local development without clerk auth active
+        pass
+
     if status:
         query = query.where(Contract.status == status)
     if file_type:
@@ -268,10 +294,19 @@ def list_contracts(
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/{contract_id}", response_model=Contract)
-def get_contract(contract_id: str, session: Session = Depends(get_session)):
+def get_contract(
+    contract_id: str,
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(404, detail="Contract not found.")
+
+    user_id = current_user.get("sub")
+    if user_id and contract.user_id != user_id:
+        raise HTTPException(403, detail="Access denied to this contract.")
+
     return contract
 
 
@@ -280,10 +315,18 @@ def get_contract(contract_id: str, session: Session = Depends(get_session)):
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.delete("/{contract_id}")
-def delete_contract(contract_id: str, session: Session = Depends(get_session)):
+def delete_contract(
+    contract_id: str,
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(404, detail="Contract not found.")
+
+    user_id = current_user.get("sub")
+    if user_id and contract.user_id != user_id:
+        raise HTTPException(403, detail="Access denied to delete this contract.")
 
     if contract.file_path and os.path.exists(contract.file_path):
         try:
@@ -292,16 +335,15 @@ def delete_contract(contract_id: str, session: Session = Depends(get_session)):
             logger.warning(f"Could not delete file {contract.file_path}: {e}")
 
     try:
-        VectorStoreService(settings.CHROMA_DIR).delete_contract(contract_id)
+        _get_vector_store().delete_contract(contract_id)
     except Exception as e:
-        logger.warning(f"Could not delete ChromaDB collection: {e}")
+        logger.warning(f"Could not delete vector index for contract {contract_id}: {e}")
 
     for clause in session.exec(select(Clause).where(Clause.contract_id == contract_id)).all():
         session.delete(clause)
     for risk in session.exec(select(Risk).where(Risk.contract_id == contract_id)).all():
         session.delete(risk)
     for cs in session.exec(select(ChatSession).where(ChatSession.contract_id == contract_id)).all():
-        from database.models import Message
         for msg in session.exec(select(Message).where(Message.session_id == cs.id)).all():
             session.delete(msg)
         session.delete(cs)

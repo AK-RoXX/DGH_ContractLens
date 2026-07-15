@@ -2,12 +2,13 @@
 Contract comparison router.
 Compares two contract versions (V1 vs V2) using difflib + Gemini semantic analysis.
 Returns 202 immediately; comparison runs in background.
+Enforces authentication and scopes operations to the current user.
 """
 import json
 import logging
 from typing import List
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
@@ -16,6 +17,7 @@ from database.config import get_session, engine
 from database.models import Contract, ContractComparison
 from services.comparison import run_comparison
 from services.gemini import GeminiService
+from services.auth import get_current_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/compare", tags=["Comparison"])
@@ -72,10 +74,12 @@ def create_comparison(
     body: CreateComparisonRequest,
     background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
 ):
     """
     Starts a background comparison between two completed contracts.
     Returns immediately with a comparison record. Poll GET /api/compare/{id}.
+    Both contracts must belong to the calling user.
     """
     v1 = session.get(Contract, body.contract_v1_id)
     v2 = session.get(Contract, body.contract_v2_id)
@@ -84,6 +88,15 @@ def create_comparison(
         raise HTTPException(404, detail="Contract V1 not found.")
     if not v2:
         raise HTTPException(404, detail="Contract V2 not found.")
+
+    user_id = current_user.get("sub")
+    if user_id:
+        if v1.user_id != user_id or v2.user_id != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied. You can only compare your own contracts."
+            )
+
     if v1.status != "completed":
         raise HTTPException(409, detail="Contract V1 is not fully processed.")
     if v2.status != "completed":
@@ -94,6 +107,7 @@ def create_comparison(
     comp = ContractComparison(
         contract_v1_id=body.contract_v1_id,
         contract_v2_id=body.contract_v2_id,
+        user_id=user_id,
         status="processing",
     )
     session.add(comp)
@@ -101,7 +115,7 @@ def create_comparison(
     session.refresh(comp)
 
     background_tasks.add_task(_run_comparison_task, comp.id, v1.raw_text, v2.raw_text)
-    logger.info(f"Queued comparison {comp.id}: {v1.title} vs {v2.title}")
+    logger.info(f"Queued comparison {comp.id}: {v1.title} vs {v2.title} for user {user_id}")
     return comp
 
 
@@ -110,10 +124,21 @@ def create_comparison(
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/{comparison_id}")
-def get_comparison(comparison_id: str, session: Session = Depends(get_session)):
+def get_comparison(
+    comparison_id: str,
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
     comp = session.get(ContractComparison, comparison_id)
     if not comp:
         raise HTTPException(404, detail="Comparison not found.")
+
+    user_id = current_user.get("sub")
+    if user_id and comp.user_id != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this comparison."
+        )
 
     # Enrich with contract titles
     v1 = session.get(Contract, comp.contract_v1_id)
@@ -142,8 +167,16 @@ def get_comparison(comparison_id: str, session: Session = Depends(get_session)):
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/", response_model=List[ContractComparison])
-def list_comparisons(session: Session = Depends(get_session)):
+def list_comparisons(
+    session: Session = Depends(get_session),
+    current_user: dict = Depends(get_current_user),
+):
+    user_id = current_user.get("sub")
+    query = select(ContractComparison)
+    if user_id:
+        query = query.where(ContractComparison.user_id == user_id)
+        
     comparisons = session.exec(
-        select(ContractComparison).order_by(ContractComparison.created_at.desc())
+        query.order_by(ContractComparison.created_at.desc())
     ).all()
     return comparisons
