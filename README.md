@@ -16,9 +16,11 @@ ContractLens AI is an **AI-native, multi-agent contract intelligence platform** 
 
 ---
 
-## 🏗️ High-Level System Architecture
+## 🏗️ Architecture & System Topology
 
-ContractLens AI decouples presentation, api gateway routing, multi-agent execution, and databases:
+ContractLens AI is built using a highly decoupled micro-services architecture. By separating the presentation layer, API gateway routing, multi-agent execution cluster, and the storage tier, the system achieves maximum horizontal scalability, low latency, and fault isolation.
+
+### System Architecture Diagram
 
 ```mermaid
 graph TD
@@ -48,7 +50,6 @@ graph TD
     Agents -->|Embeddings| VectorDB
     Orchestrator -->|Metadata & Logs| DB
     Orchestrator -->|Binary Documents| Supabase
-```
 
 ---
 
