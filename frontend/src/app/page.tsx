@@ -200,7 +200,7 @@ export default function LandingPage() {
               <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#f59e0b" }} />
               <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#22c55e" }} />
             </div>
-            <span style={{ fontSize: 11, color: "#555577", fontFamily: "monospace" }}>DEMO_SCAN_PROCESSOR.EXE</span>
+            <span style={{ fontSize: 11, color: "#555577", fontFamily: "monospace" }}>LIVE DEMO</span>
           </div>
 
           {/* Simulation steps */}
