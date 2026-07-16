@@ -214,3 +214,6 @@ Full interactive docs: `http://localhost:8000/docs`
 - [ ] **Report Export** — PDF / DOCX professional reports
 - [ ] **Analytics Dashboard** — Risk heatmaps, clause distribution charts
 - [x] **Deploy** — Vercel (frontend) + Railway/Vercel (backend + workers)
+
+---
+*Created with Love.*
