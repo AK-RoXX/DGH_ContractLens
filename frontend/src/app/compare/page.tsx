@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
 import Sidebar from "@/components/Sidebar";
 import {
@@ -65,6 +66,7 @@ function AssessmentBadge({ assessment }: { assessment: string }) {
 /* ── main component ───────────────────────────────────────────────────────── */
 
 export default function ComparePage() {
+  const router = useRouter();
   const { isLoaded, userId } = useAuth();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [v1Id, setV1Id] = useState("");
@@ -73,6 +75,12 @@ export default function ComparePage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (isLoaded && !userId) {
+      router.replace("/");
+    }
+  }, [isLoaded, userId, router]);
 
   useEffect(() => {
     if (isLoaded && userId) {

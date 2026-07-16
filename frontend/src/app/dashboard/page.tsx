@@ -97,6 +97,12 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    if (isLoaded && !userId) {
+      router.replace("/");
+    }
+  }, [isLoaded, userId, router]);
+
+  useEffect(() => {
     if (isLoaded && userId) {
       load();
     }

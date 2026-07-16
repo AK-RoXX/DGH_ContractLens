@@ -65,6 +65,12 @@ export default function ContractsPage() {
   }, [tab, sort, fileType]);
 
   useEffect(() => {
+    if (isLoaded && !userId) {
+      router.replace("/");
+    }
+  }, [isLoaded, userId, router]);
+
+  useEffect(() => {
     if (isLoaded && userId) {
       load();
     }

@@ -753,6 +753,12 @@ export default function ContractDetailPage() {
   }, [id, router]);
 
   useEffect(() => {
+    if (isLoaded && !userId) {
+      router.replace("/");
+    }
+  }, [isLoaded, userId, router]);
+
+  useEffect(() => {
     if (isLoaded && userId) {
       fetchContract();
     }
