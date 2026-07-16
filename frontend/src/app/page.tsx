@@ -87,8 +87,7 @@ export default function LandingPage() {
 
         <nav style={{ display: "flex", alignItems: "center", gap: 28 }}>
           <a href="#features" style={{ fontSize: 14, color: "#8888aa", textDecoration: "none", fontWeight: 500 }}>Features</a>
-          <a href="#tech" style={{ fontSize: 14, color: "#8888aa", textDecoration: "none", fontWeight: 500 }}>Technology</a>
-          
+
           <Show when="signed-out">
             <SignInButton mode="modal">
               <button style={{ background: "none", border: "none", color: "#8888aa", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
@@ -132,7 +131,7 @@ export default function LandingPage() {
         }}>
           <span style={{ fontSize: 12 }}>✨</span>
           <span style={{ fontSize: 11, fontWeight: 700, color: "#a5b4fc", letterSpacing: "0.05em", textTransform: "uppercase" }}>
-            Production Serverless v2.0
+            Get Started with Contract Lens
           </span>
         </div>
 
@@ -295,56 +294,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Tech stack section */}
-      <section id="tech" style={{ padding: "100px 6%", maxWidth: 1200, margin: "0 auto" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 60, alignItems: "center" }}>
-          <div>
-            <h2 style={{ fontSize: 32, fontWeight: 800, color: "#fff", marginBottom: 16 }}>
-              Production Serverless Stack
-            </h2>
-            <p style={{ color: "#8888aa", fontSize: 14, lineHeight: 1.7, marginBottom: 24 }}>
-              ContractLens is designed to deploy entirely on serverless architectures, avoiding large local deep learning model memory overheads on hosts like Vercel. We execute Gemini embeddings on-demand and scale search collections inside Pinecone.
-            </p>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {[
-                { label: "Vector Cloud Database", val: "Pinecone Serverless Index (Cosine metric)" },
-                { label: "Contextual AI Models", val: "Gemini 2.5 Flash + Text-Embedding-004" },
-                { label: "Relational Persistence", val: "Neon Serverless PostgreSQL (SQLModel)" },
-                { label: "Secure Auth Control", val: "Clerk Multi-tenant JWT Token Validation" },
-              ].map(t => (
-                <div key={t.label} style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                  <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#6366f1" }} />
-                  <p style={{ fontSize: 13 }}>
-                    <strong style={{ color: "#fff" }}>{t.label}:</strong> <span style={{ color: "#8888aa" }}>{t.val}</span>
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Interactive Stats Panel */}
-          <div style={{
-            background: "linear-gradient(135deg, #0d0d2b, #12122a)",
-            border: "1px solid #1a1a3e", borderRadius: 20, padding: 32,
-            display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16,
-          }}>
-            {[
-              { num: "50+", unit: "pages/min", label: "Analysis Speed" },
-              { num: "98.4%", unit: "acc", label: "Clause Extraction accuracy" },
-              { num: "< 2s", unit: "latency", label: "Search Index retrieval" },
-              { num: "100%", unit: "cloud", label: "Serverless execution" },
-            ].map(s => (
-              <div key={s.label} style={{ background: "#08081a", border: "1px solid #151530", padding: 20, borderRadius: 12, textAlign: "center" }}>
-                <p style={{ fontSize: 24, fontWeight: 800, color: "#6366f1" }}>
-                  {s.num} <span style={{ fontSize: 11, color: "#555577", fontWeight: 500 }}>{s.unit}</span>
-                </p>
-                <p style={{ fontSize: 12, color: "#8888aa", marginTop: 4 }}>{s.label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* CTA section */}
       <section style={{ padding: "80px 6% 120px", textAlign: "center" }}>
