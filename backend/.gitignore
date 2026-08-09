@@ -41,6 +41,7 @@ yarn-error.log*
 /database/__pycache__/
 /routers/__pycache__/
 /services/__pycache__/
+/api/__pycache__/
 /uploads
 
 
