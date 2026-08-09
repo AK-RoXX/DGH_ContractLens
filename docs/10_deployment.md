@@ -45,23 +45,22 @@ The **recommended setup below instead uses two independent Vercel projects** for
 
 ### 3.1 Backend needs its own `vercel.json`
 
-Create `backend/vercel.json` so Vercel knows how to serve the FastAPI app as an ASGI function:
+Create `backend/vercel.json` so Vercel knows to route all traffic to the FastAPI ASGI function. **Do not set a `runtime` key** — Python is a built-in language on Vercel and `vercel.json` only accepts runtime values in the npm-package format (`now-*@x.y.z`), so `"runtime": "python3.12"` fails with *"Function Runtimes must have a valid version"*.
 
 ```json
 {
+    "rewrites": [
+        { "source": "/(.*)", "destination": "/api/index" }
+    ],
     "functions": {
         "api/index.py": {
-            "maxDuration": 60,
-            "runtime": "python3.12"
+            "maxDuration": 60
         }
-    },
-    "rewrites": [
-        { "source": "/(.*)", "destination": "/api/index.py" }
-    ]
+    }
 }
 ```
 
-> Runtime is pinned to `python3.12` because the installed deps (pymupdf, pinecone) have stable wheels there; Python 3.13 wheels are newer and can lag. Adjust if you bump versions.
+The `functions` key sets `maxDuration` only; the Python version is pinned separately via `.python-version`.
 
 ### 3.2 Add the ASGI handler
 
@@ -76,9 +75,9 @@ handler = app
 
 (`main.py` already inserts its own directory into `sys.path`, so the flat imports like `from routers import ...` resolve correctly.)
 
-### 3.3 Create `backend/vercel_pyproject.toml`
+### 3.3 Pin the Python version
 
-Not strictly required — Vercel auto-installs from `requirements.txt`. Keep `requirements.txt` at the backend root (it already pins `pinecone>=6.0.0`, which is the correct renamed package).
+Create `backend/.python-version` containing `3.12` (Vercel supports 3.12 default, 3.13, 3.14). Vercel installs deps from `requirements.txt` (already pins `pinecone>=6.0.0`, the correct renamed package).
 
 ### 3.4 Create the project on Vercel
 
