@@ -3,7 +3,7 @@
 > **AI-Native Contract Intelligence Platform** — upload PDF/DOCX contracts and get instant clause detection, risk analysis, RAG-powered chat, and version comparison.
 
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square)](https://fastapi.tiangolo.com)
-[![Next.js](https://img.shields.io/badge/Frontend-Next.js%2015-000000?style=flat-square)](https://nextjs.org)
+[![Next.js](https://img.shields.io/badge/Frontend-Next.js%2016-000000?style=flat-square)](https://nextjs.org)
 [![Gemini](https://img.shields.io/badge/AI-Gemini%202.5%20Flash-4285F4?style=flat-square)](https://deepmind.google/technologies/gemini)
 [![Neon](https://img.shields.io/badge/DB-Neon%20PostgreSQL-00E5BE?style=flat-square)](https://neon.tech)
 [![ChromaDB](https://img.shields.io/badge/Vector-ChromaDB-FF6B35?style=flat-square)](https://www.trychroma.com)
@@ -58,12 +58,14 @@ ContractLens/
 │       └── compare.py               # POST /api/compare/ (202 async),
 │                                    #   GET /api/compare/{id}, GET /api/compare/
 │
-├── frontend/                        # Next.js 15 (App Router, TypeScript)
+├── frontend/                        # Next.js 16 (App Router, TypeScript)
 │   ├── src/
 │   │   ├── app/
 │   │   │   ├── layout.tsx           # Root layout — Outfit font, metadata
 │   │   │   ├── globals.css          # Dark design system — Tailwind v4 theme
-│   │   │   ├── page.tsx             # Dashboard — upload + recent contracts
+│   │   │   ├── page.tsx             # Landing page
+│   │   │   ├── dashboard/
+│   │   │   │   └── page.tsx         # Dashboard — upload + recent contracts
 │   │   │   │                        #   (polls processing contracts every 3s)
 │   │   │   ├── contracts/
 │   │   │   │   └── page.tsx         # Contracts manager — tabs, filter, sort
@@ -109,7 +111,7 @@ ContractLens/
 | **Relational DB** | Neon PostgreSQL (serverless) | Contracts, clauses, risks, chat sessions |
 | **Authentication** | Clerk (JWT token validation) | User access control and request scoping |
 | **Backend** | FastAPI + SQLModel | REST API with async background tasks |
-| **Frontend** | Next.js 15 (App Router) | Dark premium UI with live progress and dynamic landing page |
+| **Frontend** | Next.js 16 (App Router) | Dark premium UI with live progress and dynamic landing page |
 
 ---
 

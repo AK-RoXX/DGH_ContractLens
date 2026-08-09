@@ -759,10 +759,20 @@ export default function ContractDetailPage() {
   }, [isLoaded, userId, router]);
 
   useEffect(() => {
-    if (isLoaded && userId) {
-      fetchContract();
-    }
-  }, [isLoaded, userId, fetchContract]);
+    if (!isLoaded || !userId || !id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const c = await getContract(id);
+        if (!cancelled) setContract(c);
+      } catch {
+        if (!cancelled) router.push("/");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoaded, userId, id, router]);
 
   /* ── Loading skeleton ──────────────────────────────────────────────────── */
   if (loading || !contract) {

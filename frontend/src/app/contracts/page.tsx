@@ -52,7 +52,6 @@ export default function ContractsPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const filters: ContractFilters = { sort };
       if (tab !== "all")   filters.status    = tab;
@@ -71,10 +70,21 @@ export default function ContractsPage() {
   }, [isLoaded, userId, router]);
 
   useEffect(() => {
-    if (isLoaded && userId) {
-      load();
-    }
-  }, [isLoaded, userId, load]);
+    if (!isLoaded || !userId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const filters: ContractFilters = { sort };
+        if (tab !== "all")   filters.status    = tab;
+        if (fileType)        filters.file_type = fileType;
+        const data = await getContracts(filters);
+        if (!cancelled) setContracts(data);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoaded, userId, tab, sort, fileType]);
 
   // Poll processing contracts
   useEffect(() => {
@@ -156,7 +166,7 @@ export default function ContractsPage() {
             <button
               key={t.id}
               id={`tab-${t.id}`}
-              onClick={() => setTab(t.id)}
+              onClick={() => { setLoading(true); setTab(t.id); }}
               style={{
                 padding: "7px 18px", borderRadius: 7, fontSize: 13, fontWeight: 600,
                 border: "none", cursor: "pointer",
@@ -199,7 +209,7 @@ export default function ContractsPage() {
           <select
             id="filetype-filter"
             value={fileType}
-            onChange={e => setFileType(e.target.value as "" | "PDF" | "DOCX")}
+            onChange={e => { setLoading(true); setFileType(e.target.value as "" | "PDF" | "DOCX"); }}
             style={{
               padding: "9px 14px", borderRadius: 8, fontSize: 13,
               background: "#0d0d2b", border: "1px solid #1a1a3e",
@@ -213,7 +223,7 @@ export default function ContractsPage() {
           <select
             id="sort-select"
             value={sort}
-            onChange={e => setSort(e.target.value as ContractFilters["sort"])}
+            onChange={e => { setLoading(true); setSort(e.target.value as ContractFilters["sort"]); }}
             style={{
               padding: "9px 14px", borderRadius: 8, fontSize: 13,
               background: "#0d0d2b", border: "1px solid #1a1a3e",
@@ -228,7 +238,7 @@ export default function ContractsPage() {
           {(search || fileType) && (
             <button
               id="clear-filters-btn"
-              onClick={() => { setSearch(""); setFileType(""); }}
+              onClick={() => { setLoading(true); setSearch(""); setFileType(""); }}
               style={{
                 padding: "9px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600,
                 background: "transparent", border: "1px solid #252545",

@@ -1,72 +1,190 @@
 # Deployment & Infrastructure Guide
 
-This document defines the deployment architecture, environments, CI/CD pathways, and monitoring metrics configuration for ContractLens AI.
+This document defines how to deploy ContractLens AI with the **frontend and backend as two separate Vercel projects**, plus environment configuration, CI/CD, and monitoring.
 
 ---
 
-## 1. Hosting Infrastructure
+## 1. Architecture Overview
 
-The application is deployed across cloud-native environments to maximize scaling efficiency and decrease cold starts.
-
-| Layer | Technology | Hosting Provider | Scale Model |
+| Layer | Tech | Host | Notes |
 | :--- | :--- | :--- | :--- |
-| **Frontend UI** | Next.js 15 (App Router) | **Vercel** | Edge Network / Serverless Functions |
-| **Backend API Gateway** | FastAPI (Python) | **Railway** | Persistent Container Instances |
-| **Async Workers** | Celery + Python | **Railway** | Persistent Task Consumers |
-| **Relational Database** | Serverless PostgreSQL | **Neon Database** | Autoscaling instances, auto-suspend |
-| **Vector Index** | Pinecone or Qdrant | **Pinecone Serverless** | Serverless index |
-| **Document Storage** | Object Bucket Storage | **Supabase Storage** | CDN-backed secure buckets |
-| **Job Queue & Cache** | Redis | **Railway Redis** | Managed in-memory store |
+| **Frontend** | Next.js 16 (App Router) | **Vercel** (separate project) | Static + server-rendered pages |
+| **Backend** | FastAPI (Python 3.11+) | **Vercel** (separate project) | ASGI serverless function |
+| **Relational DB** | Neon PostgreSQL | **Neon** | `DATABASE_URL` |
+| **Vector Index** | Pinecone Serverless | **Pinecone** | `PINECONE_API_KEY` |
+| **Auth** | Clerk | **Clerk** | JWKS token verification |
+
+The repo is a monorepo (`backend/` + `frontend/`). Each half is deployed independently, so they scale and redeploy on their own.
+
+> **Important — serverless limitations.** Vercel functions are ephemeral: the `uploads/` and `chroma_db/` local folders **do not persist** between invocations, and long-running Gemini pipelines can hit the function execution timeout (Hobby 10s default / up to 60s; Pro up to 300s). For production-grade persistence use Supabase Storage for files and keep Pinecone (already configured) as the vector store. If pipelines exceed 60s, move the backend to a container host (Railway/Render) and keep the same env vars — the code is host-agnostic.
 
 ---
 
-## 2. Configuration & Environment Variables
+## 2. Repo-Level Vercel Config
 
-### 2.1 Frontend Variables (Vercel)
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`: Clerk application identification.
-- `CLERK_SECRET_KEY`: Private key checking server-side session status.
-- `NEXT_PUBLIC_API_URL`: Path referencing the FastAPI Gateway API.
+The existing `vercel.json` at the repo root wires both halves together **if you deploy the whole monorepo as a single project** using Vercel's services preview:
 
-### 2.2 Backend Variables (Railway)
-- `DATABASE_URL`: Connection string referencing Neon PostgreSQL database.
-- `REDIS_URL`: Endpoint connecting to Redis for cache and Celery broker.
-- `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`: Mappings accessing private contract files.
-- `PINECONE_API_KEY` / `PINECONE_ENVIRONMENT`: Authorization credentials accessing Pinecone index.
-- `GEMINI_API_KEY`: API Key accessing Gemini LLM.
-- `LANGCHAIN_TRACING_V2`: Enable/Disable LangChain trace logs.
-- `LANGCHAIN_API_KEY`: Project trace authentication key.
+```json
+{
+    "services": {
+        "frontend": { "root": "frontend/", "framework": "nextjs" },
+        "backend":  { "root": "backend/",  "entrypoint": "main:app" }
+    },
+    "rewrites": [
+        { "source": "/api/(.*)", "destination": { "service": "backend" } },
+        { "source": "/(.*)",     "destination": { "service": "frontend" } }
+    ]
+}
+```
+
+The **recommended setup below instead uses two independent Vercel projects** for true separation.
 
 ---
 
-## 3. CI/CD Workflow (GitHub Actions)
+## 3. Backend Project — Deploy on Vercel
 
-```mermaid
-graph TD
-    Push[git push main]
-    Lint[Run Linters: Ruff & ESLint]
-    Test[Execute Unit Tests: Pytest & Vitest]
-    Build[Compile Production Builds]
-    DeployFront[Deploy UI to Vercel]
-    DeployBack[Deploy Gateway & Workers to Railway]
-    
-    Push --> Lint
-    Lint --> Test
-    Test --> Build
-    Build --> DeployFront
-    Build --> DeployBack
+### 3.1 Backend needs its own `vercel.json`
+
+Create `backend/vercel.json` so Vercel knows how to serve the FastAPI app as an ASGI function:
+
+```json
+{
+    "functions": {
+        "api/index.py": {
+            "maxDuration": 60,
+            "runtime": "python3.12"
+        }
+    },
+    "rewrites": [
+        { "source": "/(.*)", "destination": "/api/index.py" }
+    ]
+}
+```
+
+> Runtime is pinned to `python3.12` because the installed deps (pymupdf, pinecone) have stable wheels there; Python 3.13 wheels are newer and can lag. Adjust if you bump versions.
+
+### 3.2 Add the ASGI handler
+
+Create `backend/api/index.py`:
+
+```python
+from main import app
+
+# Vercel calls `app` as the ASGI application
+handler = app
+```
+
+(`main.py` already inserts its own directory into `sys.path`, so the flat imports like `from routers import ...` resolve correctly.)
+
+### 3.3 Create `backend/vercel_pyproject.toml`
+
+Not strictly required — Vercel auto-installs from `requirements.txt`. Keep `requirements.txt` at the backend root (it already pins `pinecone>=6.0.0`, which is the correct renamed package).
+
+### 3.4 Create the project on Vercel
+
+1. Push the repo to GitHub.
+2. In Vercel → **Add New → Project**, import the repo.
+3. **Root Directory:** set to `backend`.
+4. Framework Preset: leave as **Other** (Python).
+5. Build Command: none. Install Command: none (Vercel reads `requirements.txt`).
+
+### 3.5 Backend environment variables (Project → Settings → Environment Variables)
+
+| Name | Example / Source |
+| :--- | :--- |
+| `DATABASE_URL` | Neon Postgres connection string (`...neon.tech/neondb?sslmode=require`) |
+| `GEMINI_API_KEY` | Google AI Studio key |
+| `PINECONE_API_KEY` | Pinecone console key |
+| `PINECONE_INDEX_NAME` | `contractlens` |
+| `CLERK_JWKS_URL` | `https://<your-clerk-domain>/.well-known/jwks.json` |
+
+> **Do not** set `CLERK_JWKS_URL=disabled` in production — that bypasses authentication.
+
+### 3.6 CORS
+
+`backend/main.py` already allows `http://localhost:3000` and `https://*.vercel.app`. After deploying, add your production frontend domain to `allow_origins` (e.g. `https://contractlens.vercel.app` or a custom domain).
+
+### 3.7 Verify
+
+```bash
+curl https://<backend-project>.vercel.app/health
+# → {"status":"healthy","service":"ContractLens AI API",...}
 ```
 
 ---
 
-## 4. Monitoring & Telemetry Specification
+## 4. Frontend Project — Deploy on Vercel
 
-To ensure high availability and trace agent decisions, we integrate four key monitoring frameworks:
+### 4.1 Create the project
 
-- **LangSmith**:
-  - Traces LangGraph agent runs, agent nodes, prompt versions, and token usage metrics.
-  - Automatically enabled in development and production via standard `LANGCHAIN_` environment variables.
-- **OpenTelemetry (OTel)**:
-  - Instrument Python and FastAPI logic to export traces on database queries and API response latencies.
-- **Prometheus & Grafana**:
-  - Expose worker metrics (Celery queue lengths, active task durations, and resource limits) to a Prometheus target.
-  - Render system charts inside Grafana dashboards for cluster analytics.
+1. Vercel → **Add New → Project** → import the same repo.
+2. **Root Directory:** set to `frontend`.
+3. Framework Preset: **Next.js** (auto-detected from `package.json`).
+4. Build Command: `next build` (default). Output: `.next` (default).
+
+### 4.2 Frontend environment variables
+
+| Name | Example / Source |
+| :--- | :--- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk dashboard → API Keys |
+| `CLERK_SECRET_KEY` | Clerk dashboard → API Keys |
+| `NEXT_PUBLIC_API_URL` | **Backend URL**, e.g. `https://backend-project.vercel.app` |
+
+`NEXT_PUBLIC_API_URL` overrides the `http://localhost:8000` default in `frontend/src/lib/api.ts`. All API calls from the browser go to this URL, so the frontend and backend projects remain fully decoupled.
+
+### 4.3 Clerk production config
+
+In the Clerk dashboard, add your production origin (`https://frontend-project.vercel.app`) to the **Allowed Origins** list so session tokens are issued for the deployed domain. The backend verifies those tokens against the JWKS URL.
+
+---
+
+## 5. CI/CD (GitHub Actions)
+
+```yaml
+name: ci
+on: { push: { branches: [main] }, pull_request: {} }
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci --prefix frontend
+      - run: npm run lint --prefix frontend
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm run build --prefix frontend
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python -c "import main"   # run from backend/ dir; validates imports
+```
+
+Vercel's Git integration then auto-deploys each project on push to `main` (Production) and on PRs (Preview). No separate deploy step is needed.
+
+---
+
+## 6. Production Readiness Checklist
+
+- [ ] `CLERK_JWKS_URL` set to the real JWKS endpoint (never `disabled`).
+- [ ] Frontend `NEXT_PUBLIC_API_URL` points to the backend Vercel URL.
+- [ ] Clerk Allowed Origins include the deployed frontend domain.
+- [ ] CORS `allow_origins` in `backend/main.py` includes the frontend domain.
+- [ ] `DATABASE_URL` uses the Neon **pooler** endpoint (already configured) with `sslmode=require`.
+- [ ] Vector store is Pinecone (set `PINECONE_API_KEY`), **not** local `chroma_db` (ephemeral on Vercel).
+- [ ] File storage uses object storage for production — local `uploads/` is ephemeral on serverless.
+- [ ] If Gemini pipelines exceed the function timeout, move the backend to a container host (Railway/Render) — env vars and code stay the same.
+
+---
+
+## 7. Monitoring & Telemetry
+
+- **LangSmith** (`LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`): trace LLM agent runs and token usage.
+- **Neon** — built-in query/connection dashboards.
+- **Vercel** — function logs, execution time, cold start metrics per project.
+- **Pinecone** — index usage and latency in the console.
