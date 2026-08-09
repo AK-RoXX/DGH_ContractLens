@@ -43,17 +43,14 @@ The **recommended setup below instead uses two independent Vercel projects** for
 
 ## 3. Backend Project — Deploy on Vercel
 
-### 3.1 Backend needs its own `vercel.json`
+### 3.1 Backend vercel.json
 
-Create `backend/vercel.json` so Vercel knows to route all traffic to the FastAPI ASGI function. **Do not set a `runtime` key** — Python is a built-in language on Vercel and `vercel.json` only accepts runtime values in the npm-package format (`now-*@x.y.z`), so `"runtime": "python3.12"` fails with *"Function Runtimes must have a valid version"*.
+Create `backend/vercel.json`. **No rewrites and no `api/` shim required** — Vercel auto-detects the FastAPI `app` in `main.py` at the project root (`main.py` is a supported entrypoint) and routes all paths through it. An `api/index.py` wrapper plus a `{"/(.*)" → "/api/index"}` rewrite will 404 on every route, because every request is rewritten to `/api/index` before FastAPI sees it.
 
 ```json
 {
-    "rewrites": [
-        { "source": "/(.*)", "destination": "/api/index" }
-    ],
     "functions": {
-        "api/index.py": {
+        "main.py": {
             "maxDuration": 60
         }
     }
@@ -62,18 +59,9 @@ Create `backend/vercel.json` so Vercel knows to route all traffic to the FastAPI
 
 The `functions` key sets `maxDuration` only; the Python version is pinned separately via `.python-version`.
 
-### 3.2 Add the ASGI handler
+### 3.2 No ASGI shim needed
 
-Create `backend/api/index.py`:
-
-```python
-from main import app
-
-# Vercel calls `app` as the ASGI application
-handler = app
-```
-
-(`main.py` already inserts its own directory into `sys.path`, so the flat imports like `from routers import ...` resolve correctly.)
+`backend/main.py` already exposes `app = FastAPI(...)`, so Vercel serves it directly — no `api/index.py` wrapper file is required. The `sys.path.insert(0, ...)` at the top of `main.py` keeps the flat imports (`from routers import ...`) resolvable on Vercel.
 
 ### 3.3 Pin the Python version
 
