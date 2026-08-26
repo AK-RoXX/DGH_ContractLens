@@ -4,10 +4,10 @@
 
 The repository includes [`render.yaml`](../render.yaml) for a two-service Render Blueprint:
 
-| Service | Root directory | Build | Start | Health check |
-| :--- | :--- | :--- | :--- | :--- |
-| `contractlens-api` | `backend` | `pip install -r requirements.txt` | `uvicorn main:app --host 0.0.0.0 --port $PORT` | `/health` |
-| `contractlens-frontend` | `frontend` | `npm ci && npm run build` | `npm run start -- -p $PORT` | `/` |
+| Service                 | Root directory | Build                             | Start                                          | Health check |
+| :---------------------- | :------------- | :-------------------------------- | :--------------------------------------------- | :----------- |
+| `contractlens-api`      | `backend`      | `pip install -r requirements.txt` | `uvicorn main:app --host 0.0.0.0 --port $PORT` | `/health`    |
+| `contractlens-frontend` | `frontend`     | `npm ci && npm run build`         | `npm run start -- -p $PORT`                    | `/`          |
 
 Create a Blueprint from the repository in Render, or create two Web Services manually with those root directories and commands. Set `NEXT_PUBLIC_API_URL` on the frontend to the public URL of `contractlens-api`, including `https://`. Set the backend secrets listed below, plus the Clerk keys on the frontend. The API accepts Render frontend origins matching `https://*.onrender.com`.
 
@@ -19,13 +19,13 @@ This document defines how to deploy ContractLens AI with the **frontend and back
 
 ## 1. Architecture Overview
 
-| Layer | Tech | Host | Notes |
-| :--- | :--- | :--- | :--- |
-| **Frontend** | Next.js 16 (App Router) | **Vercel** (separate project) | Static + server-rendered pages |
-| **Backend** | FastAPI (Python 3.11+) | **Vercel** (separate project) | ASGI serverless function |
-| **Relational DB** | Neon PostgreSQL | **Neon** | `DATABASE_URL` |
-| **Vector Index** | Pinecone Serverless | **Pinecone** | `PINECONE_API_KEY` |
-| **Auth** | Clerk | **Clerk** | JWKS token verification |
+| Layer             | Tech                    | Host                          | Notes                          |
+| :---------------- | :---------------------- | :---------------------------- | :----------------------------- |
+| **Frontend**      | Next.js 16 (App Router) | **Vercel** (separate project) | Static + server-rendered pages |
+| **Backend**       | FastAPI (Python 3.11+)  | **Vercel** (separate project) | ASGI serverless function       |
+| **Relational DB** | Neon PostgreSQL         | **Neon**                      | `DATABASE_URL`                 |
+| **Vector Index**  | Pinecone Serverless     | **Pinecone**                  | `PINECONE_API_KEY`             |
+| **Auth**          | Clerk                   | **Clerk**                     | JWKS token verification        |
 
 The repo is a monorepo (`backend/` + `frontend/`). Each half is deployed independently, so they scale and redeploy on their own.
 
@@ -39,14 +39,14 @@ The existing `vercel.json` at the repo root wires both halves together **if you 
 
 ```json
 {
-    "services": {
-        "frontend": { "root": "frontend/", "framework": "nextjs" },
-        "backend":  { "root": "backend/",  "entrypoint": "main:app" }
-    },
-    "rewrites": [
-        { "source": "/api/(.*)", "destination": { "service": "backend" } },
-        { "source": "/(.*)",     "destination": { "service": "frontend" } }
-    ]
+  "services": {
+    "frontend": { "root": "frontend/", "framework": "nextjs" },
+    "backend": { "root": "backend/", "entrypoint": "main:app" }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
 }
 ```
 
@@ -62,11 +62,11 @@ Create `backend/vercel.json`. **No rewrites and no `api/` shim required** — Ve
 
 ```json
 {
-    "functions": {
-        "main.py": {
-            "maxDuration": 60
-        }
+  "functions": {
+    "main.py": {
+      "maxDuration": 60
     }
+  }
 }
 ```
 
@@ -90,13 +90,13 @@ Create `backend/.python-version` containing `3.12` (Vercel supports 3.12 default
 
 ### 3.5 Backend environment variables (Project → Settings → Environment Variables)
 
-| Name | Example / Source |
-| :--- | :--- |
-| `DATABASE_URL` | Neon Postgres connection string (`...neon.tech/neondb?sslmode=require`) |
-| `GEMINI_API_KEY` | Google AI Studio key |
-| `PINECONE_API_KEY` | Pinecone console key |
-| `PINECONE_INDEX_NAME` | `contractlens` |
-| `CLERK_JWKS_URL` | `https://<your-clerk-domain>/.well-known/jwks.json` |
+| Name                  | Example / Source                                                        |
+| :-------------------- | :---------------------------------------------------------------------- |
+| `DATABASE_URL`        | Neon Postgres connection string (`...neon.tech/neondb?sslmode=require`) |
+| `GEMINI_API_KEY`      | Google AI Studio key                                                    |
+| `PINECONE_API_KEY`    | Pinecone console key                                                    |
+| `PINECONE_INDEX_NAME` | `contractlens`                                                          |
+| `CLERK_JWKS_URL`      | `https://<your-clerk-domain>/.well-known/jwks.json`                     |
 
 > **Do not** set `CLERK_JWKS_URL=disabled` in production — that bypasses authentication.
 
@@ -124,11 +124,11 @@ curl https://<backend-project>.vercel.app/health
 
 ### 4.2 Frontend environment variables
 
-| Name | Example / Source |
-| :--- | :--- |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk dashboard → API Keys |
-| `CLERK_SECRET_KEY` | Clerk dashboard → API Keys |
-| `NEXT_PUBLIC_API_URL` | **Backend URL**, e.g. `https://backend-project.vercel.app` |
+| Name                                | Example / Source                                           |
+| :---------------------------------- | :--------------------------------------------------------- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk dashboard → API Keys                                 |
+| `CLERK_SECRET_KEY`                  | Clerk dashboard → API Keys                                 |
+| `NEXT_PUBLIC_API_URL`               | **Backend URL**, e.g. `https://backend-project.vercel.app` |
 
 `NEXT_PUBLIC_API_URL` overrides the `http://localhost:8000` default in `frontend/src/lib/api.ts`. All API calls from the browser go to this URL, so the frontend and backend projects remain fully decoupled.
 
@@ -149,7 +149,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm, cache-dependency-path: frontend/package-lock.json }
+        with:
+          {
+            node-version: 20,
+            cache: npm,
+            cache-dependency-path: frontend/package-lock.json,
+          }
       - run: npm ci --prefix frontend
       - run: npm run lint --prefix frontend
   build:
@@ -157,12 +162,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm, cache-dependency-path: frontend/package-lock.json }
+        with:
+          {
+            node-version: 20,
+            cache: npm,
+            cache-dependency-path: frontend/package-lock.json,
+          }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: npm run build --prefix frontend
       - run: python -m pip install -r backend/requirements.txt
-      - run: python -c "import main"   # run from backend/ dir; validates imports
+      - run: python -c "import main" # run from backend/ dir; validates imports
 ```
 
 Vercel's Git integration then auto-deploys each project on push to `main` (Production) and on PRs (Preview). No separate deploy step is needed.

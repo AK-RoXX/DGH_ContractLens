@@ -12,16 +12,16 @@
 
 ## What it does
 
-| Feature | Description |
-|---|---|
-| 📤 **Async Upload** | Upload returns instantly (202); AI pipeline runs in the background |
-| 📊 **Live Progress Bar** | Real-time step-by-step tracking: Extracting → Chunking → Indexing → Clauses → Risks → Summary |
-| 🔍 **Clause Detection** | Identifies 12+ clause types with confidence scores and page references |
-| ⚠️ **Risk Analysis** | Categorises risks as High / Medium / Low with recommendations |
-| 📋 **Summaries** | Executive summary (business-facing) + Legal summary (attorney-facing) |
-| 💬 **RAG Chat** | Conversational Q&A with page citations, backed by ChromaDB vector search |
-| ↔️ **Version Comparison** | Semantic diff between V1 and V2: obligation changes, clause delta, risk delta |
-| 📁 **Contracts Manager** | Filter by status/type, sort, search, tab between All/Completed/Processing/Failed |
+| Feature                   | Description                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| 📤 **Async Upload**       | Upload returns instantly (202); AI pipeline runs in the background                            |
+| 📊 **Live Progress Bar**  | Real-time step-by-step tracking: Extracting → Chunking → Indexing → Clauses → Risks → Summary |
+| 🔍 **Clause Detection**   | Identifies 12+ clause types with confidence scores and page references                        |
+| ⚠️ **Risk Analysis**      | Categorises risks as High / Medium / Low with recommendations                                 |
+| 📋 **Summaries**          | Executive summary (business-facing) + Legal summary (attorney-facing)                         |
+| 💬 **RAG Chat**           | Conversational Q&A with page citations, backed by ChromaDB vector search                      |
+| ↔️ **Version Comparison** | Semantic diff between V1 and V2: obligation changes, clause delta, risk delta                 |
+| 📁 **Contracts Manager**  | Filter by status/type, sort, search, tab between All/Completed/Processing/Failed              |
 
 ---
 
@@ -103,21 +103,22 @@ ContractLens/
 
 ## Tech Stack
 
-| Layer | Technology | Purpose |
-|---|---|---|
-| **LLM** | Gemini 2.5 Flash (`google-genai` v1) | Clause detection, risk analysis, summaries, comparison |
-| **Embeddings** | Pinecone Inference (`llama-text-embed-v2`) | Cloud-native, high-quality representation |
-| **Vector DB** | Pinecone Serverless | Multi-tenant isolated storage (Chroma fallback) |
-| **Relational DB** | Neon PostgreSQL (serverless) | Contracts, clauses, risks, chat sessions |
-| **Authentication** | Clerk (JWT token validation) | User access control and request scoping |
-| **Backend** | FastAPI + SQLModel | REST API with async background tasks |
-| **Frontend** | Next.js 16 (App Router) | Light legal-workspace UI with live progress and analysis views |
+| Layer              | Technology                                 | Purpose                                                        |
+| ------------------ | ------------------------------------------ | -------------------------------------------------------------- |
+| **LLM**            | Gemini 2.5 Flash (`google-genai` v1)       | Clause detection, risk analysis, summaries, comparison         |
+| **Embeddings**     | Pinecone Inference (`llama-text-embed-v2`) | Cloud-native, high-quality representation                      |
+| **Vector DB**      | Pinecone Serverless                        | Multi-tenant isolated storage (Chroma fallback)                |
+| **Relational DB**  | Neon PostgreSQL (serverless)               | Contracts, clauses, risks, chat sessions                       |
+| **Authentication** | Clerk (JWT token validation)               | User access control and request scoping                        |
+| **Backend**        | FastAPI + SQLModel                         | REST API with async background tasks                           |
+| **Frontend**       | Next.js 16 (App Router)                    | Light legal-workspace UI with live progress and analysis views |
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
+
 - Python 3.11+
 - Node.js 18+
 - Neon PostgreSQL account
@@ -138,12 +139,14 @@ pip install -r requirements.txt
 ```
 
 Create `backend/.env`:
+
 ```env
 DATABASE_URL=postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require
 GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 Start the server:
+
 ```bash
 uvicorn main:app --reload
 # → http://localhost:8000
@@ -183,22 +186,22 @@ Persist to Neon PostgreSQL                  → 100% ✓
 
 ## API Reference
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/contracts/` | Upload contract (202, async pipeline) |
-| `GET` | `/api/contracts/` | List contracts (`?status=&file_type=&sort=`) |
-| `GET` | `/api/contracts/{id}` | Get single contract |
-| `GET` | `/api/contracts/{id}/progress` | Live progress polling |
-| `GET` | `/api/contracts/{id}/clauses` | Extracted clauses |
-| `GET` | `/api/contracts/{id}/risks` | Risk analysis |
-| `GET` | `/api/contracts/{id}/summary` | Summaries |
-| `DELETE` | `/api/contracts/{id}` | Delete contract + data |
-| `POST` | `/api/chat/sessions` | Create chat session |
-| `POST` | `/api/chat/` | Send chat message (RAG) |
-| `POST` | `/api/compare/` | Start version comparison (202, async) |
-| `GET` | `/api/compare/{id}` | Get comparison result |
-| `GET` | `/api/compare/` | List all comparisons |
-| `GET` | `/health` | Health check |
+| Method   | Endpoint                       | Description                                  |
+| -------- | ------------------------------ | -------------------------------------------- |
+| `POST`   | `/api/contracts/`              | Upload contract (202, async pipeline)        |
+| `GET`    | `/api/contracts/`              | List contracts (`?status=&file_type=&sort=`) |
+| `GET`    | `/api/contracts/{id}`          | Get single contract                          |
+| `GET`    | `/api/contracts/{id}/progress` | Live progress polling                        |
+| `GET`    | `/api/contracts/{id}/clauses`  | Extracted clauses                            |
+| `GET`    | `/api/contracts/{id}/risks`    | Risk analysis                                |
+| `GET`    | `/api/contracts/{id}/summary`  | Summaries                                    |
+| `DELETE` | `/api/contracts/{id}`          | Delete contract + data                       |
+| `POST`   | `/api/chat/sessions`           | Create chat session                          |
+| `POST`   | `/api/chat/`                   | Send chat message (RAG)                      |
+| `POST`   | `/api/compare/`                | Start version comparison (202, async)        |
+| `GET`    | `/api/compare/{id}`            | Get comparison result                        |
+| `GET`    | `/api/compare/`                | List all comparisons                         |
+| `GET`    | `/health`                      | Health check                                 |
 
 Full interactive docs: `http://localhost:8000/docs`
 
@@ -218,4 +221,5 @@ Full interactive docs: `http://localhost:8000/docs`
 - [x] **Deploy** — Vercel (frontend) + Railway/Vercel (backend + workers)
 
 ---
-*Created with Love.*
+
+_Created with Love._
