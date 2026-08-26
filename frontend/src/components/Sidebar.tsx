@@ -48,8 +48,8 @@ export default function Sidebar() {
       style={{
         width: 240,
         minHeight: "100vh",
-        background: "#0f0f1a",
-        borderRight: "1px solid #252545",
+        background: "#ffffff",
+        borderRight: "1px solid #dce3eb",
         display: "flex",
         flexDirection: "column",
         flexShrink: 0,
@@ -63,7 +63,7 @@ export default function Sidebar() {
       <div
         style={{
           padding: "20px 20px 18px",
-          borderBottom: "1px solid #252545",
+          borderBottom: "1px solid #dce3eb",
           display: "flex",
           alignItems: "center",
           gap: 12,
@@ -78,7 +78,7 @@ export default function Sidebar() {
             objectFit: "contain",
           }}
         />
-        <span style={{ fontSize: 17, fontWeight: 800, color: "#f0f0ff", fontFamily: "'Outfit', sans-serif", letterSpacing: "0.2px" }}>
+        <span style={{ fontSize: 17, fontWeight: 700, color: "#172b3a", fontFamily: "'DM Sans', sans-serif", letterSpacing: "0.2px" }}>
           ContractLens
         </span>
       </div>
@@ -112,15 +112,15 @@ export default function Sidebar() {
                 borderRadius: 10,
                 fontSize: 14,
                 fontWeight: 500,
-                color: isActive ? "#f0f0ff" : "#8888aa",
-                background: isActive ? "linear-gradient(135deg, #6366f120, #8b5cf610)" : "transparent",
-                border: isActive ? "1px solid #6366f130" : "1px solid transparent",
+                color: isActive ? "#1f5f85" : "#617386",
+                background: isActive ? "#eaf3f8" : "transparent",
+                border: isActive ? "1px solid #c6dce8" : "1px solid transparent",
                 textDecoration: "none",
                 marginBottom: 4,
                 transition: "all 0.2s",
               }}
             >
-              <span style={{ color: isActive ? "#6366f1" : "inherit" }}>{item.icon}</span>
+              <span style={{ color: isActive ? "#1f5f85" : "inherit" }}>{item.icon}</span>
               {item.label}
             </Link>
           );
@@ -131,7 +131,7 @@ export default function Sidebar() {
       <div
         style={{
           padding: "16px 20px",
-          borderTop: "1px solid #252545",
+          borderTop: "1px solid #dce3eb",
           display: "flex",
           alignItems: "center",
           gap: 12,

@@ -1,5 +1,18 @@
 # Deployment & Infrastructure Guide
 
+## Render: two web services
+
+The repository includes [`render.yaml`](../render.yaml) for a two-service Render Blueprint:
+
+| Service | Root directory | Build | Start | Health check |
+| :--- | :--- | :--- | :--- | :--- |
+| `contractlens-api` | `backend` | `pip install -r requirements.txt` | `uvicorn main:app --host 0.0.0.0 --port $PORT` | `/health` |
+| `contractlens-frontend` | `frontend` | `npm ci && npm run build` | `npm run start -- -p $PORT` | `/` |
+
+Create a Blueprint from the repository in Render, or create two Web Services manually with those root directories and commands. Set `NEXT_PUBLIC_API_URL` on the frontend to the public URL of `contractlens-api`, including `https://`. Set the backend secrets listed below, plus the Clerk keys on the frontend. The API accepts Render frontend origins matching `https://*.onrender.com`.
+
+Render services use ephemeral local disks. For production uploads and vector data, use object storage and Pinecone rather than relying on `backend/uploads` or local ChromaDB.
+
 This document defines how to deploy ContractLens AI with the **frontend and backend as two separate Vercel projects**, plus environment configuration, CI/CD, and monitoring.
 
 ---

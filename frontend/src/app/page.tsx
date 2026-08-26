@@ -1,349 +1,89 @@
 "use client";
-import { useState, useEffect } from "react";
+
 import Link from "next/link";
 import { Show, SignInButton, SignUpButton } from "@clerk/nextjs";
 
-// Mock data to drive the interactive landing page scan simulation
-const SIMULATED_CLAUSES = [
-  { type: "Confidentiality", text: "Recipient shall keep all Disclosing Party's Info strictly confidential...", risk: "Low" },
-  { type: "Indemnity", text: "Provider shall indemnify, defend, and hold harmless client from any third-party claims...", risk: "Medium" },
-  { type: "Limitation of Liability", text: "Total aggregate liability of either party is capped at $10,000...", risk: "High" },
+const signals = [
+  { label: "Risk overview", value: "3 findings", tone: "amber" },
+  { label: "Clauses indexed", value: "24 clauses", tone: "blue" },
+  { label: "Source citations", value: "Page-level", tone: "green" },
 ];
 
 export default function LandingPage() {
-  const [activeFeature, setActiveFeature] = useState(0);
-  const [scanStep, setScanStep] = useState(0);
-
-  // Auto-scanning simulator loop
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setScanStep((prev) => (prev + 1) % 4);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, []);
-
-  const features = [
-    {
-      title: "Granular Clause Extraction",
-      desc: "Instantly parse 12+ legal clause types including Indemnity, Liability Caps, and Governing Law. Retain exact page citations.",
-      icon: "🔍",
-      color: "#6366f1",
-    },
-    {
-      title: "Automated Risk Scoring",
-      desc: "Get highlighted warnings of severe or unfavorable conditions. Access mitigation recommendations written in plain English.",
-      icon: "⚠️",
-      color: "#f59e0b",
-    },
-    {
-      title: "Interactive RAG Chat",
-      desc: "Ask complex contextual questions about your contract obligations and receive cited answers pointing to specific pages.",
-      icon: "💬",
-      color: "#06b6d4",
-    },
-    {
-      title: "Semantic Diff Comparison",
-      desc: "Compare V1 and V2 contract revisions to detect shifts in obligations, liability changes, and clause additions.",
-      icon: "↔️",
-      color: "#8b5cf6",
-    },
-  ];
-
   return (
-    <div style={{ minHeight: "100vh", position: "relative", overflowX: "hidden" }}>
-      {/* Background glow meshes */}
-      <div style={{
-        position: "absolute", top: -100, left: "50%", transform: "translateX(-50%)",
-        width: "80vw", height: 500, filter: "blur(140px)", opacity: 0.12,
-        background: "radial-gradient(circle, #6366f1 0%, #8b5cf6 50%, transparent 100%)",
-        zIndex: -1, pointerEvents: "none",
-      }} />
-      <div style={{
-        position: "absolute", top: 800, right: -200,
-        width: 400, height: 400, filter: "blur(120px)", opacity: 0.08,
-        background: "radial-gradient(circle, #06b6d4 0%, transparent 100%)",
-        zIndex: -1, pointerEvents: "none",
-      }} />
-
-      {/* Navigation bar */}
-      <header style={{
-        display: "flex", justifyContent: "space-between", alignItems: "center",
-        padding: "24px 6%", maxWidth: 1400, margin: "0 auto",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <img
-            src="/contractlens_logo.png"
-            alt="ContractLens Icon"
-            style={{
-              height: 28,
-              width: 28,
-              objectFit: "contain",
-            }}
-          />
-          <span style={{ fontSize: 20, fontWeight: 800, color: "#f0f0ff", fontFamily: "'Outfit', sans-serif", letterSpacing: "0.2px" }}>
-            ContractLens
-          </span>
-        </div>
-
-        <nav style={{ display: "flex", alignItems: "center", gap: 28 }}>
-          <a href="#features" style={{ fontSize: 14, color: "#8888aa", textDecoration: "none", fontWeight: 500 }}>Features</a>
-
+    <main className="landing-page">
+      <header className="landing-nav">
+        <Link href="/" className="brand-mark">
+          <span className="brand-icon">CL</span>
+          <span>ContractLens</span>
+        </Link>
+        <nav className="landing-links" aria-label="Primary navigation">
+          <a href="#workflow">Workflow</a>
+          <a href="#signals">What we review</a>
           <Show when="signed-out">
-            <SignInButton mode="modal">
-              <button style={{ background: "none", border: "none", color: "#8888aa", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
-                Sign In
-              </button>
-            </SignInButton>
-            <SignUpButton mode="modal">
-              <button style={{
-                padding: "8px 18px", borderRadius: 8, fontSize: 13, fontWeight: 600,
-                background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff",
-                border: "none", cursor: "pointer", boxShadow: "0 4px 14px #6366f130",
-              }}>
-                Get Started
-              </button>
-            </SignUpButton>
+            <SignInButton mode="modal"><button className="nav-sign-in">Sign in</button></SignInButton>
+            <SignUpButton mode="modal" fallbackRedirectUrl="/dashboard"><button className="btn-primary">Start reviewing</button></SignUpButton>
           </Show>
-
           <Show when="signed-in">
-            <Link href="/dashboard">
-              <button style={{
-                padding: "8px 18px", borderRadius: 8, fontSize: 13, fontWeight: 600,
-                background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff",
-                border: "none", cursor: "pointer", boxShadow: "0 4px 14px #6366f130",
-              }}>
-                Dashboard →
-              </button>
-            </Link>
+            <Link href="/dashboard" className="btn-primary">Open workspace</Link>
           </Show>
         </nav>
       </header>
 
-      {/* Hero section */}
-      <section style={{
-        textAlign: "center", padding: "80px 24px 40px",
-        maxWidth: 820, margin: "0 auto",
-      }}>
-        <div style={{
-          display: "inline-flex", alignItems: "center", gap: 6,
-          background: "#6366f112", border: "1px solid #6366f125",
-          padding: "4px 12px", borderRadius: 99, marginBottom: 24,
-        }}>
-          <span style={{ fontSize: 12 }}>✨</span>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "#a5b4fc", letterSpacing: "0.05em", textTransform: "uppercase" }}>
-            Get Started with Contract Lens
-          </span>
+      <section className="landing-hero">
+        <div className="hero-copy">
+          <p className="eyebrow"><span /> Contract intelligence for busy teams</p>
+          <h1>Read every agreement with <em>more certainty.</em></h1>
+          <p className="hero-lede">Upload a contract and get a structured review of clauses, obligations, risks, and source pages in minutes.</p>
+          <div className="hero-actions">
+            <Show when="signed-out">
+              <SignUpButton mode="modal" fallbackRedirectUrl="/dashboard"><button className="btn-primary btn-large">Analyze a contract <span>→</span></button></SignUpButton>
+            </Show>
+            <Show when="signed-in"><Link href="/dashboard" className="btn-primary btn-large">Analyze a contract <span>→</span></Link></Show>
+            <a className="text-link" href="#workflow">See how it works <span>↓</span></a>
+          </div>
+          <p className="trust-note"><span className="lock-mark">⌁</span> Your documents stay scoped to your workspace</p>
         </div>
 
-        <h1 style={{
-          fontSize: "clamp(32px, 5vw, 56px)", fontWeight: 800, lineHeight: 1.15,
-          color: "#fff", letterSpacing: "-0.02em", marginBottom: 20,
-        }}>
-          AI-Powered Contract <span style={{ background: "linear-gradient(135deg, #6366f1, #8b5cf6)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Intelligence</span>
-        </h1>
-
-        <p style={{
-          fontSize: "clamp(14px, 2vw, 18px)", color: "#8888aa",
-          lineHeight: 1.6, marginBottom: 36, maxWidth: 680, margin: "0 auto 36px",
-        }}>
-          Upload PDF/DOCX contracts and receive instant clause classification, automated risk reviews, and interactive chat backed by serverless Pinecone vector index.
-        </p>
-
-        <div style={{ display: "flex", gap: 14, justifyContent: "center" }}>
-          <Show when="signed-in">
-            <Link href="/dashboard">
-              <button style={{
-                padding: "12px 28px", borderRadius: 10, fontSize: 15, fontWeight: 700,
-                background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff",
-                border: "none", cursor: "pointer", boxShadow: "0 6px 20px #6366f140",
-              }}>
-                Go to Dashboard
-              </button>
-            </Link>
-          </Show>
-          <Show when="signed-out">
-            <SignUpButton mode="modal" fallbackRedirectUrl="/dashboard">
-              <button style={{
-                padding: "12px 28px", borderRadius: 10, fontSize: 15, fontWeight: 700,
-                background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff",
-                border: "none", cursor: "pointer", boxShadow: "0 6px 20px #6366f140",
-              }}>
-                Upload Contract Free
-              </button>
-            </SignUpButton>
-          </Show>
-
-          <a href="#features">
-            <button style={{
-              padding: "12px 28px", borderRadius: 10, fontSize: 15, fontWeight: 700,
-              background: "#121225", color: "#a5b4fc",
-              border: "1px solid #252545", cursor: "pointer",
-            }}>
-              Explore Features
-            </button>
-          </a>
-        </div>
-      </section>
-
-      {/* Interactive Scan Simulation Display */}
-      <section style={{ maxWidth: 1000, margin: "40px auto 120px", padding: "0 24px" }}>
-        <div style={{
-          background: "linear-gradient(135deg, #0d0d1e, #121228)",
-          border: "1px solid #1a1a3e", borderRadius: 20, padding: 36,
-          boxShadow: "0 20px 50px #00000080",
-          position: "relative", minHeight: 380, display: "flex", flexDirection: "column",
-        }}>
-          {/* Header elements */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #252545", paddingBottom: 16, marginBottom: 20 }}>
-            <div style={{ display: "flex", gap: 6 }}>
-              <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#ef4444" }} />
-              <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#f59e0b" }} />
-              <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#22c55e" }} />
+        <div className="review-preview" aria-label="Contract analysis preview">
+          <div className="preview-topline"><span className="doc-label"><span className="pdf-badge">PDF</span> Vendor Services Agreement</span><span className="review-status">● Review complete</span></div>
+          <div className="preview-body">
+            <div className="document-column">
+              <p className="document-kicker">Agreement / Section 08</p>
+              <h2>Limitation of Liability</h2>
+              <p>Except for the obligations described in Section 11, each party&apos;s total liability arising from this agreement shall not exceed the fees paid during the preceding twelve-month period.</p>
+              <p className="highlighted-line">The liability cap does not apply to confidentiality breaches.</p>
+              <p>Neither party shall be liable for indirect, incidental, special, or consequential damages.</p>
+              <span className="page-marker">Page 8 of 18</span>
             </div>
-            <span style={{ fontSize: 11, color: "#555577", fontFamily: "monospace" }}>LIVE DEMO</span>
-          </div>
-
-          {/* Simulation steps */}
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
-            {scanStep === 0 && (
-              <div style={{ textAlign: "center", animation: "fade-in 0.3s ease" }}>
-                <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
-                <p style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>Drop your contract here</p>
-                <p style={{ fontSize: 12, color: "#555577", marginTop: 4 }}>Simulating file upload integration...</p>
-              </div>
-            )}
-
-            {scanStep === 1 && (
-              <div style={{ textAlign: "center", animation: "fade-in 0.3s ease" }}>
-                <div style={{
-                  width: 48, height: 48, borderRadius: "50%",
-                  border: "3px solid #6366f120", borderTopColor: "#6366f1",
-                  margin: "0 auto 16px", animation: "spin 1s linear infinite",
-                }} />
-                <p style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>AI pipeline running</p>
-                <p style={{ fontSize: 12, color: "#6366f1", marginTop: 4 }}>Generating embeddings & extracting clauses...</p>
-              </div>
-            )}
-
-            {(scanStep === 2 || scanStep === 3) && (
-              <div style={{ width: "100%", animation: "fade-in 0.5s ease" }}>
-                <p style={{ fontSize: 13, color: "#8888aa", marginBottom: 16, fontWeight: 600 }}>
-                  ✨ Detected Legal Provisions
-                </p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {SIMULATED_CLAUSES.slice(0, scanStep === 2 ? 2 : 3).map((cl, i) => (
-                    <div key={cl.type} style={{
-                      background: "#070715", border: "1px solid #1a1a38",
-                      borderRadius: 10, padding: "14px 18px", display: "flex",
-                      justifyContent: "space-between", alignItems: "center",
-                      animation: "slide-in 0.35s ease", animationDelay: `${i * 0.15}s`,
-                    }}>
-                      <div style={{ flex: 1, marginRight: 16 }}>
-                        <span style={{
-                          fontSize: 10, fontWeight: 700, color: cl.risk === "High" ? "#ef4444" : cl.risk === "Medium" ? "#f59e0b" : "#22c55e",
-                          background: cl.risk === "High" ? "#ef444410" : cl.risk === "Medium" ? "#f59e0b10" : "#22c55e10",
-                          padding: "2px 6px", borderRadius: 4, marginRight: 8,
-                        }}>
-                          {cl.risk} Risk
-                        </span>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: "#f0f0ff" }}>{cl.type}</span>
-                        <p style={{ fontSize: 12, color: "#555577", marginTop: 4, fontStyle: "italic", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {cl.text}
-                        </p>
-                      </div>
-                      <span style={{ fontSize: 12, color: "#6366f1", fontWeight: 600 }}>✓ Extracted</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <aside className="insight-column">
+              <div className="insight-heading"><span className="spark">✦</span> Lens findings</div>
+              <div className="finding finding-warn"><span>!</span><div><strong>High risk</strong><p>Liability cap may be below contract value.</p></div></div>
+              <div className="finding finding-good"><span>✓</span><div><strong>Clause detected</strong><p>Confidentiality exception on page 8.</p></div></div>
+              <div className="citation">Source <b>§ 8.2 · p. 8</b><br /><small>View in document →</small></div>
+            </aside>
           </div>
         </div>
       </section>
 
-      {/* Features grid */}
-      <section id="features" style={{ background: "#060613", padding: "100px 6%", borderTop: "1px solid #151530" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          <div style={{ textAlign: "center", marginBottom: 60 }}>
-            <h2 style={{ fontSize: 32, fontWeight: 800, color: "#fff", marginBottom: 12 }}>
-              Built for Fast Document Audits
-            </h2>
-            <p style={{ color: "#8888aa", maxWidth: 600, margin: "0 auto" }}>
-              Experience the combined power of state-of-the-art LLMs and high-speed vector index searches.
-            </p>
-          </div>
+      <section className="signal-strip" id="signals">
+        {signals.map((signal) => <div className={`signal-item ${signal.tone}`} key={signal.label}><span className="signal-dot" /><div><p>{signal.label}</p><strong>{signal.value}</strong></div></div>)}
+      </section>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 24 }}>
-            {features.map((feat, idx) => (
-              <div
-                key={feat.title}
-                onClick={() => setActiveFeature(idx)}
-                style={{
-                  background: "#0d0d24", border: `1px solid ${activeFeature === idx ? feat.color : "#1a1a38"}`,
-                  borderRadius: 16, padding: 28, cursor: "pointer",
-                  transition: "all 0.25s",
-                  boxShadow: activeFeature === idx ? `0 8px 30px ${feat.color}15` : "none",
-                }}
-              >
-                <span style={{ fontSize: 32, display: "block", marginBottom: 16 }}>{feat.icon}</span>
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: "#fff", marginBottom: 8 }}>{feat.title}</h3>
-                <p style={{ fontSize: 13, color: "#8888aa", lineHeight: 1.6 }}>{feat.desc}</p>
-              </div>
-            ))}
-          </div>
+      <section className="workflow-section" id="workflow">
+        <div className="section-heading"><p className="eyebrow"><span /> A clearer review process</p><h2>From dense document to<br /><em>decisive next step.</em></h2></div>
+        <div className="workflow-grid">
+          <article><span className="step-number">01</span><h3>Upload once</h3><p>Bring in PDF or DOCX agreements. The original file remains available as your source of truth.</p></article>
+          <article><span className="step-number">02</span><h3>Find what matters</h3><p>See clauses, obligations, and risk levels organized with exact page references.</p></article>
+          <article><span className="step-number">03</span><h3>Move with context</h3><p>Ask questions, compare versions, and turn analysis into a confident review decision.</p></article>
         </div>
       </section>
 
-
-      {/* CTA section */}
-      <section style={{ padding: "80px 6% 120px", textAlign: "center" }}>
-        <div style={{
-          background: "linear-gradient(135deg, #6366f112, #8b5cf608)",
-          border: "1px solid #6366f125", borderRadius: 24, padding: "56px 24px",
-          maxWidth: 960, margin: "0 auto", position: "relative", overflow: "hidden",
-        }}>
-          <h2 style={{ fontSize: 32, fontWeight: 800, color: "#fff", marginBottom: 12 }}>
-            Ready to Analyze Your Contracts?
-          </h2>
-          <p style={{ color: "#8888aa", fontSize: 14, marginBottom: 28, maxWidth: 480, margin: "0 auto 28px" }}>
-            Sign up now and upload up to 5 documents per day. No credit card required.
-          </p>
-
-          <Show when="signed-in">
-            <Link href="/dashboard">
-              <button style={{
-                padding: "12px 32px", borderRadius: 8, fontSize: 14, fontWeight: 700,
-                background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff",
-                border: "none", cursor: "pointer", boxShadow: "0 6px 20px #6366f130",
-              }}>
-                Enter Dashboard
-              </button>
-            </Link>
-          </Show>
-          <Show when="signed-out">
-            <SignUpButton mode="modal" fallbackRedirectUrl="/dashboard">
-              <button style={{
-                padding: "12px 32px", borderRadius: 8, fontSize: 14, fontWeight: 700,
-                background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff",
-                border: "none", cursor: "pointer", boxShadow: "0 6px 20px #6366f130",
-              }}>
-                Get Started Free
-              </button>
-            </SignUpButton>
-          </Show>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer style={{ borderTop: "1px solid #1a1a3e", padding: "32px 6%", textAlign: "center", color: "#555577", fontSize: 12 }}>
-        <p>© 2026 ContractLens AI. Designed with love. All rights reserved.</p>
-      </footer>
-
+      <footer className="landing-footer"><span>ContractLens</span><span>AI-assisted review. Human-led decisions.</span></footer>
       <style>{`
-        @keyframes spin { to{transform:rotate(360deg)} }
-        @keyframes fade-in { from{opacity:0} to{opacity:1} }
-        @keyframes slide-in { from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:translateY(0)} }
+        .landing-page{min-height:100vh;background:#f7f9fb;color:#172b3a;overflow:hidden}.landing-nav{max-width:1240px;margin:auto;padding:26px 32px;display:flex;align-items:center;justify-content:space-between}.brand-mark{display:flex;align-items:center;gap:10px;color:#172b3a;text-decoration:none;font-weight:700}.brand-icon{width:32px;height:32px;display:grid;place-items:center;background:#1f5f85;color:#fff;font-size:11px;letter-spacing:.08em}.landing-links{display:flex;align-items:center;gap:28px}.landing-links a{font-size:13px;color:#617386;text-decoration:none}.nav-sign-in{border:0;background:none;color:#486174;cursor:pointer;font-size:13px}.btn-primary{display:inline-flex;align-items:center;gap:10px;background:#1f5f85;color:#fff;border:0;border-radius:6px;padding:10px 16px;text-decoration:none;font-weight:600;font-size:13px;cursor:pointer}.btn-primary:hover{background:#174a68}.btn-large{padding:14px 20px;font-size:14px}.landing-hero{max-width:1240px;margin:60px auto 0;padding:0 32px 72px;display:grid;grid-template-columns:minmax(300px,.82fr) minmax(500px,1.18fr);gap:72px;align-items:center}.hero-copy{padding:20px 0}.eyebrow{display:flex;align-items:center;gap:9px;color:#1f5f85;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}.eyebrow span{display:inline-block;width:24px;height:1px;background:#b7791f}.hero-copy h1{font-family:'Libre Baskerville',Georgia,serif;font-size:clamp(38px,4.5vw,64px);font-weight:400;line-height:1.14;letter-spacing:0;margin:22px 0}.hero-copy h1 em,.section-heading em{color:#1f5f85;font-style:normal}.hero-lede{max-width:470px;color:#617386;font-size:17px;line-height:1.7}.hero-actions{display:flex;align-items:center;gap:24px;margin:32px 0 18px}.text-link{color:#486174;font-size:13px;text-decoration:none}.text-link span{color:#b7791f;margin-left:5px}.trust-note{color:#8a9aaa;font-size:11px}.lock-mark{color:#2f8f83;font-size:17px;margin-right:5px}.review-preview{background:#fff;border:1px solid #dce3eb;box-shadow:0 22px 55px #253b4d16}.preview-topline{display:flex;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid #e6edf2;font-size:12px}.doc-label{font-weight:600}.pdf-badge{color:#b53c36;background:#fff0ee;padding:4px 6px;font-size:9px;margin-right:8px}.review-status{color:#25855a;font-size:11px}.preview-body{display:grid;grid-template-columns:1.15fr .85fr;min-height:330px}.document-column{padding:34px 30px;position:relative}.document-kicker{font-size:10px;color:#8a9aaa;text-transform:uppercase;letter-spacing:.12em}.document-column h2{font-family:'Libre Baskerville',Georgia,serif;font-size:22px;font-weight:400;margin:22px 0 16px}.document-column p{color:#617386;font-family:Georgia,serif;font-size:13px;line-height:1.8;margin-bottom:14px}.document-column .highlighted-line{color:#76500c;background:#fff4cc;border-left:3px solid #d9a62e;padding:7px 10px}.page-marker{position:absolute;bottom:24px;color:#9aa9b5;font-size:10px}.insight-column{background:#f4f7f9;border-left:1px solid #e0e8ed;padding:25px 20px}.insight-heading{font-size:12px;font-weight:700;margin-bottom:20px}.spark{color:#b7791f;margin-right:6px}.finding{display:flex;gap:10px;padding:13px 0;border-top:1px solid #dce3eb}.finding>span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px}.finding-warn>span{background:#fff0d2;color:#a66b0d}.finding-good>span{background:#dff2e7;color:#25855a}.finding strong{font-size:11px}.finding p{color:#718494;font-size:11px;line-height:1.5;margin-top:4px}.citation{margin-top:22px;border:1px solid #dce3eb;background:#fff;padding:12px;color:#617386;font-size:10px;line-height:1.7}.citation b{color:#1f5f85}.citation small{color:#1f5f85}.signal-strip{max-width:1176px;margin:0 auto;padding:20px 0;border-top:1px solid #dce3eb;border-bottom:1px solid #dce3eb;display:grid;grid-template-columns:repeat(3,1fr)}.signal-item{display:flex;align-items:center;gap:12px;padding:0 30px;border-right:1px solid #dce3eb}.signal-item:last-child{border:0}.signal-dot{width:8px;height:8px;border-radius:50%;background:#b7791f}.signal-item.blue .signal-dot{background:#1f5f85}.signal-item.green .signal-dot{background:#2f8f83}.signal-item p{font-size:11px;color:#8a9aaa;margin-bottom:3px}.signal-item strong{font-size:15px}.workflow-section{max-width:1176px;margin:0 auto;padding:110px 0 90px;display:grid;grid-template-columns:.8fr 1.2fr;gap:90px}.section-heading h2{font-family:'Libre Baskerville',Georgia,serif;font-weight:400;font-size:34px;line-height:1.3;margin-top:20px}.workflow-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.workflow-grid article{border-top:2px solid #1f5f85;padding-top:16px}.step-number{font-size:11px;color:#b7791f;font-weight:700}.workflow-grid h3{font-size:16px;margin:32px 0 10px}.workflow-grid p{color:#617386;font-size:13px;line-height:1.7}.landing-footer{max-width:1176px;margin:auto;padding:24px 0 34px;border-top:1px solid #dce3eb;display:flex;justify-content:space-between;color:#8a9aaa;font-size:11px}.landing-footer span:first-child{color:#172b3a;font-weight:700}
+        @media(max-width:900px){.landing-nav{padding:20px 18px}.landing-links a,.nav-sign-in{display:none}.landing-hero{margin-top:25px;padding:0 18px 52px;display:block}.hero-copy h1{font-size:42px}.hero-lede{font-size:15px}.review-preview{margin-top:48px}.preview-body{grid-template-columns:1fr}.insight-column{border-left:0;border-top:1px solid #e0e8ed}.signal-strip{margin:0 18px;grid-template-columns:1fr;padding:0}.signal-item{padding:16px 0;border-right:0;border-bottom:1px solid #dce3eb}.workflow-section{display:block;padding:72px 18px}.workflow-grid{grid-template-columns:1fr;gap:35px;margin-top:45px}.workflow-grid h3{margin-top:16px}.landing-footer{margin:0 18px;display:block;line-height:2.2}}
       `}</style>
-    </div>
+    </main>
   );
 }

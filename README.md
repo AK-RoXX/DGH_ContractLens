@@ -62,7 +62,7 @@ ContractLens/
 │   ├── src/
 │   │   ├── app/
 │   │   │   ├── layout.tsx           # Root layout — Outfit font, metadata
-│   │   │   ├── globals.css          # Dark design system — Tailwind v4 theme
+│   │   │   ├── globals.css          # Light legal-workspace design system
 │   │   │   ├── page.tsx             # Landing page
 │   │   │   ├── dashboard/
 │   │   │   │   └── page.tsx         # Dashboard — upload + recent contracts
@@ -111,7 +111,7 @@ ContractLens/
 | **Relational DB** | Neon PostgreSQL (serverless) | Contracts, clauses, risks, chat sessions |
 | **Authentication** | Clerk (JWT token validation) | User access control and request scoping |
 | **Backend** | FastAPI + SQLModel | REST API with async background tasks |
-| **Frontend** | Next.js 16 (App Router) | Dark premium UI with live progress and dynamic landing page |
+| **Frontend** | Next.js 16 (App Router) | Light legal-workspace UI with live progress and analysis views |
 
 ---
 

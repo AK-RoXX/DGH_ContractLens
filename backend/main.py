@@ -37,7 +37,7 @@ app.add_middleware(
         "http://localhost:3001",
         "https://contractlens.ai",
     ],
-    allow_origin_regex=r"https://[a-z0-9-]+\.vercel\.app",
+    allow_origin_regex=r"https://[a-z0-9-]+\.(?:vercel\.app|onrender\.com)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
