@@ -88,6 +88,17 @@ app.include_router(compare.router)
 # Health check
 # ──────────────────────────────────────────────────────────────────────────────
 
+@app.get("/", tags=["Health"])
+async def api_root():
+    """Provides a discoverable landing response for the deployed API URL."""
+    return {
+        "service": "ContractLens AI API",
+        "status": "healthy",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Returns API operational status and timestamp."""
